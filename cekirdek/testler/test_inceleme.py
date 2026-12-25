@@ -245,3 +245,10 @@ def test_es_zamanli_dugme_ve_komut():
     time.sleep(0.2); gt.durdur(); n = len(r.c); ip.join()
     assert any(c != "dur" for c in r.c[:n]) and all(c == "dur" for c in r.c[n:])
     gt.bitir()
+
+
+def test_dur_gonderilemezse_alarm_ve_neden_yazilir():
+    r = Robot()
+    r.dur = lambda: (_ for _ in ()).throw(OSError("kablo"))
+    k = Gecit(motor(), r).adim()
+    assert k.karar == "dur" and k.neden == "Yeni komut gelmiyor" and "gönderilemedi" in k.alarm

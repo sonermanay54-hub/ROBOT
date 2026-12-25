@@ -100,7 +100,7 @@ def dunya_kur(kurallar, insan_sayisi=1) -> mujoco.MjModel:
         <material name="zemin" texture="zemin" texuniform="false" texrepeat="1 1" reflectance="0"/>
       </asset>
       <worldbody>
-        <light pos="{W / 2} {D / 2} 6" dir="0 0 -1" directional="true" diffuse=".5 .5 .5"/>
+        <light pos="{W / 2} {D / 2} 6" dir="0 0 -1" directional="true" castshadow="false" diffuse=".5 .5 .5"/>
         <geom name="disari" type="plane" size="0 0 .1" pos="0 0 -.15" rgba=".33 .36 .4 1" contype="0" conaffinity="0"/>
         <geom name="zemin" type="plane" size="{W / 2} {D / 2} .1" pos="{W / 2} {D / 2} 0" material="zemin" contype="0" conaffinity="0"/>
         {"".join(_insan_xml(i, renkler[i % 3]) for i in range(insan_sayisi))}

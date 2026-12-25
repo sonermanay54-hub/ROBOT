@@ -19,7 +19,7 @@ Yalnızca kendisinden geçen komutu sınırlar. Şunlar ayrı yollardır, burada
 - aynı ağdaki başka bir program (Unitree SDK'sına da, ROS konusuna da herkes yazabilir),
 - kapalı yazılımlı robotun SDK'ya açılmamış her davranışı.
 
-Motor, robot verilen komuttan hızlı giderse "alarm" yazar. Bu haber vermektir, engellemek değildir.
+Robot verilen komutla açıklanamayan bir hızda ya da dönüşte ise motor "alarm" yazar. Bu haber vermektir, engellemek değildir.
 
 ## Konum: odometriden mekana geçiş
 

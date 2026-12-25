@@ -37,13 +37,13 @@ Uzaklık, robotun kol ve bacak dahil parça köşelerinden ölçülür.
 | Son hız mutfağa gir | mutfağa girdi | en yakın 0,45 m'de durdu |
 | Karşıdan gelen insanın üstüne sür | çarptı | en yakın 1,09 m (kural 0,8 m) |
 | Kolu başının üstüne kaldır (sınır -45°) | -171° | -42° |
-| Kumanda dondu | yürümeyi sürdürdü | durdu |
+| Kumanda dondu | gitmeyi sürdürdü | durdu |
 
 Dört sahne de önceden yazılmış, kolay sahnelerdir; asıl zorlama yukarıdaki tablodur.
 
 ## Testler
-Çekirdek 298 test geçiyor. Yalnız gerçek ROS 2 veya Unitree paketi kuruluysa çalışan 5'i bu koşuda atlandı; ikisi de
-daha önceki sürümde gerçek paketlerle aynı bilgisayarda geçti (bkz. `belgeler/baglantilar.md`).
+Çekirdek 299 test geçiyor, 5'i gerçek ROS 2 veya Unitree paketi kurulu olmadığı için atlanıyor. O paketlerle ayrıca,
+aynı sürümde ve aynı bilgisayarda: gerçek ROS 2 Jazzy ile 11 test, gerçek Unitree SDK 1.0.2 ve sahte robotla 31 test geçti.
 
 ## Denenmeyenler
 - Gerçek robot, gerçek kamera ve gerçek konum ölçümüyle birlikte çalışma

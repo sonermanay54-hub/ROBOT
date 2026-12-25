@@ -115,7 +115,10 @@ class Gecit:
 
         sorun = self._gonder(karar, simdi, dur_sayisi)
         if sorun:
-            karar = replace(self._dur_karari(sorun), alarm=karar.alarm)
+            if karar.karar == DUR:          # durma nedeni de kaybolmasın
+                karar = replace(karar, alarm=sorun)
+            else:
+                karar = replace(self._dur_karari(sorun), alarm=karar.alarm)
         if karar.karar == DUR:
             self.motor.durduruldu(simdi)
         if self.kayit is not None:
