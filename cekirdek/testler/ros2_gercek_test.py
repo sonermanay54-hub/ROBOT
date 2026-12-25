@@ -1,0 +1,279 @@
+"""GERÇEK ROS 2 ile uçtan uca test (gerçek robot yok, yalnızca bu bilgisayar).
+
+Çalıştırma, ROS 2 kurulu ortamda:
+  ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST ROS_DOMAIN_ID=77 python -m pytest testler/ros2_gercek_test.py
+ROS yoksa atlanır.
+"""
+import math
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+import pytest
+
+rclpy = pytest.importorskip("rclpy")
+from builtin_interfaces.msg import Time  # noqa: E402
+from geometry_msgs.msg import Pose, PoseArray, Twist, TwistStamped  # noqa: E402
+from nav_msgs.msg import Odometry  # noqa: E402
+from rclpy.executors import SingleThreadedExecutor  # noqa: E402
+from rclpy.qos import QoSProfile, ReliabilityPolicy  # noqa: E402
+from rosgraph_msgs.msg import Clock  # noqa: E402
+
+from ortak import KOK, dosya, hiz, insan  # noqa: E402
+from robot_siniri import Gecit, Motor, dogrula  # noqa: E402
+from robot_siniri.baglanti.ros2 import (BaglantiHatasi, MekanKaymasi,  # noqa: E402
+                                        Ros2Baglantisi)
+
+KAYMA = MekanKaymasi(5.0, 4.0, 90.0)
+
+
+def damga(t):
+    return Time(sec=int(t), nanosec=int(t % 1 * 1e9))
+
+
+class Dunya:
+    """Karşı taraf: kumanda + robot sürücüsü + algılama düğümü."""
+
+    def __init__(self, damgali_giris=False, damgali_cikis=False):
+        self.b = rclpy.context.Context()
+        rclpy.init(context=self.b)
+        self.d = rclpy.create_node("dunya", context=self.b)
+        self.gelen = []
+        self.damgali = damgali_giris
+        q = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE)
+        self.ham = self.d.create_publisher(TwistStamped if damgali_giris else Twist, "/cmd_vel_ham", q)
+        self.odom = self.d.create_publisher(Odometry, "/odom", q)
+        self.kisi = self.d.create_publisher(PoseArray, "/insanlar", q)
+        self.clock = self.d.create_publisher(Clock, "/clock", q)
+        self.d.create_subscription(TwistStamped if damgali_cikis else Twist, "/cmd_vel",
+                                   lambda m: self.gelen.append((time.monotonic(), m)), q)
+        self.e = SingleThreadedExecutor(context=self.b)
+        self.e.add_node(self.d)
+        self.bitti = False
+        self.ip = threading.Thread(target=self._don, daemon=True)
+        self.ip.start()
+
+    def _don(self):
+        while not self.bitti:
+            self.e.spin_once(timeout_sec=.05)
+
+    def odom_ver(self, t=None, vx=0.0, cerceve="odom"):
+        m = Odometry()
+        m.header.stamp, m.header.frame_id = damga(time.time() if t is None else t), cerceve
+        m.child_frame_id = "base_link"
+        m.pose.pose.position.x = 1.0
+        m.pose.pose.orientation.z = math.sin(math.pi / 4)
+        m.pose.pose.orientation.w = math.cos(math.pi / 4)
+        m.twist.twist.linear.x = vx
+        self.odom.publish(m)
+
+    def ham_ver(self, vx, wz=0.0, t=None):
+        m = TwistStamped() if self.damgali else Twist()
+        h = m
+        if self.damgali:
+            m.header.stamp = damga(time.time() if t is None else t)
+            h = m.twist
+        h.linear.x, h.angular.z = vx, wz
+        self.ham.publish(m)
+
+    def insan_ver(self, *nokta, cerceve="mekan"):
+        m = PoseArray()
+        m.header.stamp, m.header.frame_id = damga(time.time()), cerceve
+        for x, y in nokta:
+            p = Pose()
+            p.position.x, p.position.y = x, y
+            m.poses.append(p)
+        self.kisi.publish(m)
+
+    def kapat(self):
+        self.bitti = True
+        self.ip.join(2)
+        self.e.shutdown()
+        self.d.destroy_node()
+        self.b.try_shutdown()
+
+
+class Kurulum:
+    def __init__(self, *kurallar, giris=False, cikis=False, **ek):
+        self.dunya = Dunya(giris, cikis)
+        self.b = Ros2Baglantisi(KAYMA, insan_konusu="/insanlar", ham_damgali=giris,
+                                cikis_damgali=cikis, **ek)
+        self.g = Gecit(Motor.metinden(dosya(*kurallar)), self.b)
+        self.b.gecide_bagla(self.g)
+        son = time.monotonic() + 10
+        while (self.dunya.ham.get_subscription_count() < 1 or self.dunya.odom.get_subscription_count() < 1
+               or self.dunya.kisi.get_subscription_count() < 1
+               or self.dunya.d.count_publishers("/cmd_vel") < 1):
+            assert time.monotonic() < son, "düğümler birbirini bulamadı"
+            time.sleep(.05)
+
+    def tur(self, n=1, vx=.8, wz=0.0, odom=None, ham=None, kisiler=(), odom_ver=True):
+        for _ in range(n):
+            if odom_ver:
+                self.dunya.odom_ver(odom() if odom else None)
+            self.dunya.insan_ver(*kisiler)
+            self.dunya.ham_ver(vx, wz, ham() if ham else None)
+            time.sleep(.04)
+            k = self.g.adim()
+        time.sleep(.05)
+        return k
+
+    def kapat(self):
+        self.b.kapat()
+        self.dunya.kapat()
+
+
+@pytest.fixture
+def kur():
+    acik = []
+
+    def f(*a, **k):
+        acik.append(Kurulum(*a, **k))
+        return acik[-1]
+    yield f
+    for k in acik:
+        k.kapat()
+
+
+def test_uctan_uca(kur):
+    k = kur(hiz(.2))
+    karar = k.tur(10, vx=.8, wz=.4)
+    assert karar.karar == "yavaslat" and not k.g.hatalar
+    m = k.dunya.gelen[-1][1]
+    assert m.linear.x == pytest.approx(.2, abs=1e-3) and m.angular.z == pytest.approx(.1, abs=1e-3)
+    d = k.b.durum_oku(time.monotonic())
+    assert (d.x, d.y) == pytest.approx((5.0, 5.0)) and abs(d.yon) == pytest.approx(math.pi)
+    assert 0 <= time.monotonic() - d.t < .3
+    sirali = [m.linear.x for _, m in k.dunya.gelen]
+    assert max(sirali) <= .2 + 1e-9
+
+
+def test_damgali_giris_cikis(kur):
+    k = kur(hiz(.2), giris=True, cikis=True)
+    assert k.tur(5).karar == "yavaslat"
+    m = k.dunya.gelen[-1][1]
+    assert m.header.frame_id == "base_link" and m.header.stamp.sec > 0
+    assert m.twist.linear.x == pytest.approx(.2, abs=1e-3)
+    # Gecikmiş (1 s eski) komut: sırası bozuk olduğundan hiç kabul edilmez, robot durur.
+    time.sleep(.35)
+    kr = k.tur(3, ham=lambda: time.time() - 1)
+    assert kr.karar == "dur" and k.b.atilan["komut: eski mesaj yeniden geldi"] >= 3
+
+
+def test_bastan_gecikmis_komut(kur):
+    k = kur(giris=True)
+    kr = k.tur(3, ham=lambda: time.time() - 1)
+    assert kr.karar == "dur" and "gecikmiş" in kr.neden
+
+
+def test_gecikmis_odometri_taze_gorunmez(kur):
+    k = kur()
+    kr = k.tur(5, odom=lambda: time.time() - 2)
+    assert kr.karar == "dur" and "eski" in kr.neden
+    kr = k.tur(5, odom=lambda: time.time() + 5)
+    assert kr.karar == "dur" and k.b.atilan["odom: damga boş ya da gelecekte"] >= 5
+
+
+def test_yanlis_cerceve(kur):
+    k = kur()
+    k.dunya.odom_ver(cerceve="map")
+    kr = k.tur(3, odom_ver=False)
+    assert kr.karar == "dur" and k.b.durum_oku(time.monotonic()) is None
+
+
+def test_insan(kur):
+    k = kur(insan())
+    assert k.tur(5, kisiler=[(9.5, 7.5)], vx=.3).karar != "dur"
+    assert k.tur(3, kisiler=[(6.0, 5.0)], vx=.3).karar == "dur"
+    k.dunya.insan_ver((2.0, 0.0), cerceve="odom")
+    time.sleep(.1)
+    i = k.b.durum_oku(time.monotonic()).insanlar[0]
+    assert (i.x, i.y) == pytest.approx((5.0, 6.0))
+
+
+def test_ikinci_yayinci_gorulunce_durur(kur):
+    k = kur()
+    assert k.tur(3, vx=.3).karar == "gecir" and not k.g.hatalar
+    kacak = k.dunya.d.create_publisher(Twist, "/cmd_vel", 1)
+    time.sleep(.5)
+    k.dunya.gelen.clear()
+    k.tur(3, vx=.3)
+    assert any("başka düğüm" in h for h in k.g.hatalar)
+    assert k.dunya.gelen and all(m.linear.x == 0 for _, m in k.dunya.gelen)
+    # ama ötekini susturamaz: bu gerçek bir açık, belgede yazılı
+    k.dunya.gelen.clear()
+    t = Twist(); t.linear.x = .9
+    kacak.publish(t)
+    time.sleep(.1)
+    assert any(m.linear.x == .9 for _, m in k.dunya.gelen)
+
+
+def test_benzetim_saati_atlayinca_durur(kur):
+    k = kur(benzetim=True)
+    bas, t0 = 1000.0, time.monotonic()
+    ek = [0.0]
+    dur = threading.Event()
+
+    def sim():
+        return bas + time.monotonic() - t0 + ek[0]
+
+    def saat():
+        while not dur.wait(.01):
+            c = Clock()
+            c.clock = damga(sim())
+            k.dunya.clock.publish(c)
+    ip = threading.Thread(target=saat, daemon=True)
+    assert k.tur(2, odom=sim).karar == "dur"          # /clock yokken
+    ip.start()
+    time.sleep(.8)
+    assert k.tur(10, vx=.3, odom=sim).karar == "gecir", k.b.atilan
+    ek[0] = -500.0                                    # kayıt başa sardı
+    assert k.tur(5, vx=.3, odom=sim).karar == "dur"
+    time.sleep(.6)
+    assert k.tur(10, vx=.3, odom=sim).karar == "gecir", k.b.atilan
+    dur.set(); ip.join()                              # saat durdu
+    assert k.tur(15, vx=.3, odom=sim).karar == "dur"
+
+
+def test_tehlikeli_ayarlar(monkeypatch):
+    with pytest.raises(BaglantiHatasi, match="aynı"):
+        Ros2Baglantisi(KAYMA, ham_konu="/cmd_vel")
+    monkeypatch.setattr(sys, "argv", ["x", "--ros-args", "-p", "use_sim_time:=true"])
+    with pytest.raises(BaglantiHatasi, match="use_sim_time"):
+        Ros2Baglantisi(KAYMA)
+
+
+@pytest.mark.parametrize("isaret", [signal.SIGTERM, signal.SIGKILL])
+def test_dugum_ayri_surecte(tmp_path, isaret):
+    kural = tmp_path / "k.json"
+    kural.write_text(dosya(hiz(.2)), encoding="utf-8")
+    kayit = tmp_path / "olaylar.jsonl"
+    p = subprocess.Popen([sys.executable, "-m", "robot_siniri.baglanti.ros2", "--kurallar", str(kural),
+                          "--kayma", "5", "4", "90", "--kayit", str(kayit),
+                          "--cikis", "cikis", "--ros-args", "-r", "cikis:=/cmd_vel"], cwd=KOK,
+                         env={**os.environ, "PYTHONUNBUFFERED": "1"})
+    d = Dunya()
+    try:
+        son = time.monotonic() + 15
+        while not any(m.linear.x > .15 for _, m in d.gelen):
+            assert time.monotonic() < son and p.poll() is None
+            d.odom_ver(); d.ham_ver(.8)
+            time.sleep(.05)
+        assert max(m.linear.x for _, m in d.gelen) <= .2 + 1e-9
+        p.send_signal(isaret)
+        p.wait(5)
+        olum = time.monotonic()
+        time.sleep(1)
+        assert all(t < olum + .3 for t, _ in d.gelen)
+        if isaret == signal.SIGTERM:
+            assert d.gelen[-1][1].linear.x == 0 and p.returncode == 0
+        else:
+            # Ani ölümde "dur" GİTMEZ: robotun kendi komut zaman aşımı şart.
+            assert d.gelen[-1][1].linear.x > .15
+        assert dogrula(kayit)["gecerli"]
+    finally:
+        p.kill()
+        d.kapat()
