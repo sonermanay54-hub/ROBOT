@@ -3,5 +3,5 @@ __pycache__/
 .pytest_cache/
 .venv/
 *.jsonl.gecici
-olaylar.jsonl
+/cekirdek/olaylar.jsonl
 node_modules/

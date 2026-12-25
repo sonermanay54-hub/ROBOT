@@ -1,0 +1,6 @@
+*.bat text eol=crlf
+*.onnx binary
+*.STL binary
+*.woff2 binary
+*.pdf binary
+*.jsonl -text

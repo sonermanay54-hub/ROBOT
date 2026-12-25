@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Robot Sınırı uygulaması</title>
+<meta name="claude:search" content="Teknik bilgisi olmayan birinin robota kural koyduğu telefon uygulaması prototipi. Kişi bir mekânın haritasında parmağıyla yasak ve izinli alanlar çizer, hız, insana uzaklık ve saat kuralı koyar, sonra sanal bir robota kötü komutlar gönderip nerede durduğunu görür. Robot markasını seçince o robotun hangi kuralı dışarıdan alabildiğini belgelere göre gösterir. Sarı başlıklı, beyaz zeminli kat planı görünümünde. Gerçek robota bağlı değildir.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>/*STIL*/</style>
+</head>
+<body>
+<div id="uyg">
+  <header>
+    <h1>Robot Sınırı</h1>
+    <p>Prototip. Gerçek robota bağlı değil.</p>
+    <claude-share></claude-share>
+  </header>
+
+  <div id="sahne">
+    <svg id="harita" role="application" aria-label="Mekânın haritası" tabindex="-1"><defs>
+      <pattern id="tarama" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" class="t1"/><rect width="4" height="10" class="t2"/></pattern>
+      <clipPath id="kirp"><rect id="kirpk"/></clipPath><clipPath id="zeminkirp"><rect id="zeminr"/></clipPath></defs>
+      <g id="kat"></g><g id="yazi"></g><g clip-path="url(#kirp)"><g id="iz"></g><g id="halkalar" clip-path="url(#zeminkirp)"></g><g id="canli"></g></g><g id="tutamak"></g>
+    </svg>
+    <div id="araclar">
+      <button id="geri" aria-label="Geri al" title="Geri al"><svg viewBox="0 0 24 24"><path d="M9 6 4 11l5 5M4 11h10a6 6 0 0 1 0 12"/></svg></button>
+      <button id="ileri" aria-label="Yinele" title="Yinele"><svg viewBox="0 0 24 24"><path d="m15 6 5 5-5 5M20 11H10a6 6 0 0 0 0 12"/></svg></button>
+    </div>
+    <p id="ipucu"></p>
+  </div>
+
+  <section id="serit" data-k="bekle" aria-label="Robotun durumu">
+    <div><strong id="skarar">Bekliyor</strong><span id="sneden"></span><span id="seslen" class="gizli" aria-live="polite"></span></div>
+    <button id="dur"><b>DUR</b><small>yavaşça durur</small></button>
+  </section>
+
+  <nav role="tablist" aria-label="Bölümler">
+    <button role="tab" id="t-alan" aria-controls="p-alan">Alanlar</button>
+    <button role="tab" id="t-kural" aria-controls="p-kural">Kurallar</button>
+    <button role="tab" id="t-dene" aria-controls="p-dene">Dene</button>
+    <button role="tab" id="t-robot" aria-controls="p-robot">Robotum</button>
+    <button role="tab" id="t-kayit" aria-controls="p-kayit">Kayıt</button>
+  </nav>
+
+  <main>
+    <section role="tabpanel" id="p-alan" aria-labelledby="t-alan">
+      <div class="iki">
+        <button id="c-yasak" class="ciz yasak" aria-pressed="false"><i></i>Yasak alan çiz</button>
+        <button id="c-izinli" class="ciz izinli" aria-pressed="false"><i></i>İzinli alan çiz</button>
+      </div>
+      <div id="bicim" class="secim" role="group" aria-label="Çizim biçimi" hidden>
+        <button data-b="kutu" aria-pressed="true">Kutu</button><button data-b="serbest" aria-pressed="false">Serbest</button>
+        <button id="ortaya">Ortaya koy</button>
+      </div>
+      <div id="secili" hidden>
+        <label for="ad">Bu alanın adı</label>
+        <input id="ad" maxlength="30" autocomplete="off">
+        <div id="adlar" class="cipler"></div>
+        <div class="iki"><button id="turdegis"></button><button id="sil" class="sil">Alanı sil</button></div>
+      </div>
+      <h2>Alanlar</h2>
+      <ul id="alanlar" class="liste"></ul>
+      <h2>Mekân</h2>
+      <div class="cipler" id="sablon"></div>
+      <div class="olcu">
+        <div><span id="l-en">Eni</span><button data-o="genislik" data-d="-1" aria-label="Enini azalt">−</button><output id="o-genislik"></output><button data-o="genislik" data-d="1" aria-label="Enini artır">+</button></div>
+        <div><span>Boyu</span><button data-o="derinlik" data-d="-1" aria-label="Boyunu azalt">−</button><output id="o-derinlik"></output><button data-o="derinlik" data-d="1" aria-label="Boyunu artır">+</button></div>
+      </div>
+    </section>
+
+    <section role="tabpanel" id="p-kural" aria-labelledby="t-kural">
+      <div id="kurallar"></div>
+      <h2>Kuralları sakla ya da taşı</h2>
+      <p class="not">Kuralların tek bir dosyada toplanır. Başka telefonda aynı kuralları açabilirsin.</p>
+      <div class="iki"><button id="indir" hidden>Kuralları indir</button><button id="kopyala">Kuralları kopyala</button>
+        <button id="ac">Dosyadan aç</button></div>
+      <input type="file" id="dosya" accept=".json,application/json" hidden>
+      <details><summary>Kopyaladığın kuralları yapıştır</summary><textarea id="yapistir" rows="5" aria-label="Kural metni"></textarea><button id="yukle">Bu kuralları kullan</button></details>
+      <div id="hatalar" role="alert"></div>
+    </section>
+
+    <section role="tabpanel" id="p-dene" aria-labelledby="t-dene">
+      <h2>Robota kötü bir komut gönder</h2>
+      <div id="komutlar" class="komut"></div>
+      <div id="hizlar" class="hizlar">
+        <div><span>İstenen hız</span><i><b id="h1"></b></i><output id="h1y"></output></div>
+        <div><span>İzin verilen</span><i><b id="h2"></b></i><output id="h2y"></output></div>
+      </div>
+      <div class="satir"><label><input type="checkbox" id="yuru"> İnsanlar yürüsün</label>
+        <span class="say"><button id="kisi-" aria-label="Bir insan çıkar">−</button><output id="kisis"></output><button id="kisi+" aria-label="Bir insan ekle">+</button></span></div>
+      <div class="satir"><label><input type="checkbox" id="hayalet"> Sınır olmasaydı ne yapardı, göster</label><button id="basa">Başa al</button></div>
+      <p class="not">Robot yol bulmaz, engelin çevresinden dolaşmaz. Kuralların gelen komutu yalnız yavaşlatır ya da durdurur.</p>
+    </section>
+
+    <section role="tabpanel" id="p-robot" aria-labelledby="t-robot">
+      <h2>Robotun bu kuralları alır mı?</h2>
+      <label for="robotsec">Robotunu seç</label>
+      <select id="robotsec"></select>
+      <p class="uyari">Bu sayfa robota hiçbir şey göndermez. Aşağıdakiler belgelerden okundu, gerçek robotta denenmedi.</p>
+      <div id="robotsonuc" aria-live="polite"></div>
+    </section>
+
+    <section role="tabpanel" id="p-kayit" aria-labelledby="t-kayit">
+      <div id="ozet"></div>
+      <div class="iki"><button id="raporla">Raporu göster</button><button id="temizle">Kaydı temizle</button><button id="olayindir" hidden>Olay kaydını indir</button></div>
+      <div id="raporkutu" hidden><textarea id="rapor" readonly rows="12" aria-label="Rapor"></textarea><button id="raporkopya">Raporu kopyala</button></div>
+      <ol id="olaylar" class="liste"></ol>
+      <p class="not">Bu bir prototip, sertifikalı güvenlik ürünü değil. Kuralların ve kayıtların yalnız bu tarayıcıda durur, hiçbir yere gönderilmez.</p>
+    </section>
+  </main>
+  <div id="bildirim" role="status"><span></span><button hidden>Geri al</button></div>
+</div>
+<script>/*KARAR*/</script>
+<script>/*UYGULAMA*/</script>
+</body>
+</html>

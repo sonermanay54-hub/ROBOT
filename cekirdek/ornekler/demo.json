@@ -1,0 +1,10 @@
+{
+  "surum": "0.1",
+  "mekan": {"ad": "Demo standı", "genislik": 8.0, "derinlik": 6.0},
+  "kurallar": [
+    {"id": "k1", "tur": "yasak_alan", "ad": "Mutfak", "etkin": true, "cokgen": [[5.2,0],[8,0],[8,2],[5.2,2]]},
+    {"id": "k2", "tur": "hiz_siniri", "ad": "Yavaş", "etkin": true, "azami_hiz": 0.8},
+    {"id": "k3", "tur": "insan_mesafesi", "ad": "Uzak dur", "etkin": true, "yavasla": 1.6, "dur": 0.8},
+    {"id": "k4", "tur": "eklem_siniri", "ad": "Kol yukarı kalkmasın", "etkin": true, "eklem": "right_shoulder_pitch_joint", "en_az": -45, "en_cok": 90}
+  ]
+}

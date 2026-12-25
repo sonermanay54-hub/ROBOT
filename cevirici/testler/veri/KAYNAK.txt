@@ -1,0 +1,2 @@
+zoneSet.schema, instantActions.schema: https://github.com/VDA5050/VDA5050 etiket 3.0.1, MIT, Copyright 2026 Verband der Automobilindustrie
+office_nav.yaml: open-rmf/rmf_demos (Apache-2.0) ofis örneği

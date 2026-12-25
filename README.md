@@ -15,14 +15,25 @@ yavaşlatır veya durdurur. Her kararın nedenini yazar.
 - Gücü kesmez, "kontrollü dur" komutu yollar. Robot bu komuta uymazsa yalnız alarm verebilir.
 
 ## Klasörler
-- [SPEC.md](SPEC.md): kural dosyasının biçimi ve karar hesabı
-- [cekirdek/](cekirdek/): karar motoru, kurcalanınca belli olan kayıt, ROS 2 ve Unitree bağlantıları, testler
+| Klasör | İçinde ne var | Durumu |
+|---|---|---|
+| [cekirdek/](cekirdek/OKU.md) | karar motoru, olay kaydı, ROS 2 ve Unitree bağlantıları, 3B benzetim | testleri geçiyor, gerçek robot yok |
+| [uygulama/](uygulama/OKU.md) | telefondan kural çizme sayfası (`robot-siniri.html`) | çekirdeğin önceki hesabını (v0.2) kullanıyor |
+| [algilama/](algilama/OKU.md) | kamerayla insan algılama | yapay görüntüyle ölçüldü, güvenlik sensörü değil |
+| [cevirici/](cevirici/OKU.md) | aynı kuralları başka robot sistemlerinin biçimine çevirme | hiçbir hedef bütün kuralları almıyor, kaybolanı yazar |
+| [rapor/](rapor/OKU.md) | olay kaydından yazdırılabilir rapor | yalnız benzetim kayıtlarıyla denendi |
+| [ogren/](ogren/analiz/SINIRLAR.md) | hangi sınırlar gerekli, küçük AI denemesi, beceri taslakları | küçük AI gerçek modelle hiç çalışmadı |
+| [SPEC.md](SPEC.md) | kural dosyasının biçimi ve karar hesabı (v0.3) | |
 
 ## Denemek için
-Python 3.10 veya üstü gerekir:
+Windows'ta: Python 3.11 veya üstünü kur, `cekirdek/baslat.bat` dosyasına çift tıkla, robotu ok tuşlarıyla sür.
+Ayrıntı: [cekirdek/OKU.md](cekirdek/OKU.md). Sayılar: [cekirdek/SONUCLAR.md](cekirdek/SONUCLAR.md).
 
-    cd cekirdek
-    python -m pip install pytest
-    python -m pytest testler
-
-Lisans henüz seçilmedi: aksi yazılana kadar bütün hakları depo sahibinindir.
+## Lisanslar
+Bu projenin kendi kodu için lisans **henüz seçilmedi**; seçilene kadar bütün hakları saklıdır.
+Başkasının olan parçalar kendi lisansıyla durur:
+- Unitree G1 modeli: BSD-3, `cekirdek/demo/robot/LICENSE`
+- YOLOX ve MediaPipe modelleri: Apache-2.0, [algilama/MODEL-LISANSI.md](algilama/MODEL-LISANSI.md). YOLOX'un eğitildiği
+  COCO fotoğraflarının kendi koşulları **incelenmedi**; satıştan önce bir hukukçuya sorulmalı.
+- Barlow yazı tipi: SIL OFL, `uygulama/kaynak/yazi/LISANS.txt` ve `algilama/robot_algilama/ekran/LISANS.txt`
+- VDA 5050 şemaları (MIT) ve Open-RMF örneği (Apache-2.0): `cevirici/testler/veri/KAYNAK.txt`

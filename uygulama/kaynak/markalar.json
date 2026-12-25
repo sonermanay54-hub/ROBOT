@@ -1,0 +1,203 @@
+{
+ "okuma_tarihi": "2026-12-25",
+ "markalar": {
+  "nav2": {
+   "ad": "Nav2 kullanan ROS 2 robotları",
+   "yasak_alan": "api",
+   "izinli_alan": "api",
+   "hiz_siniri": "api",
+   "insan_mesafesi": "kismi",
+   "saat": "yok",
+   "eklem_siniri": "yok"
+  },
+  "vda5050": {
+   "ad": "VDA 5050 3.0.1 (depo araçları)",
+   "yasak_alan": "api",
+   "izinli_alan": "api",
+   "hiz_siniri": "api",
+   "insan_mesafesi": "yok",
+   "saat": "yok",
+   "eklem_siniri": "yok"
+  },
+  "rmf": {
+   "ad": "Open-RMF (filo yazılımı)",
+   "yasak_alan": "kismi",
+   "izinli_alan": "kismi",
+   "hiz_siniri": "kismi",
+   "insan_mesafesi": "yok",
+   "saat": "yok",
+   "eklem_siniri": "yok"
+  },
+  "valetudo": {
+   "ad": "Valetudo'lu robot süpürgeler",
+   "yasak_alan": "api",
+   "izinli_alan": "kismi",
+   "hiz_siniri": "yok",
+   "insan_mesafesi": "yok",
+   "saat": "yok",
+   "eklem_siniri": "uygulanmaz"
+  },
+  "temi": {
+   "ad": "temi",
+   "yasak_alan": "api",
+   "izinli_alan": "kismi",
+   "hiz_siniri": "kismi",
+   "insan_mesafesi": "yok",
+   "saat": "yok",
+   "eklem_siniri": "uygulanmaz"
+  },
+  "spot": {
+   "ad": "Boston Dynamics Spot",
+   "yasak_alan": "api",
+   "izinli_alan": "kismi",
+   "hiz_siniri": "kismi",
+   "insan_mesafesi": "yok",
+   "saat": "yok",
+   "eklem_siniri": "yok"
+  },
+  "unitree_g1": {
+   "ad": "Unitree G1",
+   "yasak_alan": "yok",
+   "izinli_alan": "yok",
+   "hiz_siniri": "yok",
+   "insan_mesafesi": "yok",
+   "saat": "yok",
+   "eklem_siniri": "yok"
+  },
+  "unitree_go2": {
+   "ad": "Unitree Go2",
+   "yasak_alan": "yok",
+   "izinli_alan": "yok",
+   "hiz_siniri": "yok",
+   "insan_mesafesi": "yok",
+   "saat": "yok",
+   "eklem_siniri": "yok"
+  },
+  "pudu": {
+   "ad": "Pudu (BellaBot, KettyBot)",
+   "yasak_alan": "elle",
+   "izinli_alan": "yok",
+   "hiz_siniri": "elle",
+   "insan_mesafesi": "yok",
+   "saat": "yok",
+   "eklem_siniri": "uygulanmaz"
+  },
+  "keenon": {
+   "ad": "Keenon",
+   "yasak_alan": "bilinmiyor",
+   "izinli_alan": "bilinmiyor",
+   "hiz_siniri": "bilinmiyor",
+   "insan_mesafesi": "bilinmiyor",
+   "saat": "bilinmiyor",
+   "eklem_siniri": "uygulanmaz"
+  },
+  "bear": {
+   "ad": "Bear Robotics Servi",
+   "yasak_alan": "elle",
+   "izinli_alan": "yok",
+   "hiz_siniri": "api",
+   "insan_mesafesi": "yok",
+   "saat": "yok",
+   "eklem_siniri": "uygulanmaz"
+  },
+  "mir": {
+   "ad": "MiR",
+   "yasak_alan": "elle",
+   "izinli_alan": "elle",
+   "hiz_siniri": "elle",
+   "insan_mesafesi": "elle",
+   "saat": "yok",
+   "eklem_siniri": "uygulanmaz"
+  },
+  "otto": {
+   "ad": "OTTO Motors",
+   "yasak_alan": "elle",
+   "izinli_alan": "yok",
+   "hiz_siniri": "elle",
+   "insan_mesafesi": "yok",
+   "saat": "yok",
+   "eklem_siniri": "uygulanmaz"
+  },
+  "pepper": {
+   "ad": "SoftBank Pepper",
+   "yasak_alan": "yok",
+   "izinli_alan": "yok",
+   "hiz_siniri": "kismi",
+   "insan_mesafesi": "kismi",
+   "saat": "yok",
+   "eklem_siniri": "yok"
+  },
+  "booster": {
+   "ad": "Booster T1/K1",
+   "yasak_alan": "yok",
+   "izinli_alan": "yok",
+   "hiz_siniri": "yok",
+   "insan_mesafesi": "yok",
+   "saat": "yok",
+   "eklem_siniri": "yok"
+  },
+  "fourier": {
+   "ad": "Fourier GR-2",
+   "yasak_alan": "yok",
+   "izinli_alan": "yok",
+   "hiz_siniri": "yok",
+   "insan_mesafesi": "yok",
+   "saat": "yok",
+   "eklem_siniri": "yok"
+  },
+  "agibot_x2": {
+   "ad": "AgiBot X2",
+   "yasak_alan": "yok",
+   "izinli_alan": "yok",
+   "hiz_siniri": "kismi",
+   "insan_mesafesi": "yok",
+   "saat": "yok",
+   "eklem_siniri": "bilinmiyor"
+  },
+  "neo": {
+   "ad": "1X NEO",
+   "yasak_alan": "yok",
+   "izinli_alan": "yok",
+   "hiz_siniri": "yok",
+   "insan_mesafesi": "yok",
+   "saat": "yok",
+   "eklem_siniri": "yok"
+  },
+  "figure": {
+   "ad": "Figure",
+   "yasak_alan": "bilinmiyor",
+   "izinli_alan": "bilinmiyor",
+   "hiz_siniri": "bilinmiyor",
+   "insan_mesafesi": "bilinmiyor",
+   "saat": "bilinmiyor",
+   "eklem_siniri": "bilinmiyor"
+  },
+  "roomba": {
+   "ad": "iRobot Roomba",
+   "yasak_alan": "elle",
+   "izinli_alan": "yok",
+   "hiz_siniri": "yok",
+   "insan_mesafesi": "yok",
+   "saat": "yok",
+   "eklem_siniri": "uygulanmaz"
+  },
+  "ecovacs": {
+   "ad": "Ecovacs",
+   "yasak_alan": "elle",
+   "izinli_alan": "yok",
+   "hiz_siniri": "yok",
+   "insan_mesafesi": "yok",
+   "saat": "yok",
+   "eklem_siniri": "uygulanmaz"
+  },
+  "matter": {
+   "ad": "Matter destekli süpürgeler",
+   "yasak_alan": "yok",
+   "izinli_alan": "kismi",
+   "hiz_siniri": "yok",
+   "insan_mesafesi": "yok",
+   "saat": "yok",
+   "eklem_siniri": "uygulanmaz"
+  }
+ }
+}

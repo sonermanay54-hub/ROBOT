@@ -1,0 +1,34 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Robot Sınırı: kamera kurulumu</title><link rel="stylesheet" href="ekran.css"></head><body>
+<header><h1>Robot Sınırı</h1><p>Kamera kurulumu. Prototip: güvenlik sensörü değildir, görmediği insanı bildiremez.</p></header>
+<div id="serit" role="status"><b id="skarar">Bağlanıyor</b><span id="sneden"></span></div>
+<main>
+<section id="gorus"><h2>Kamera</h2><div class="cerceve"><canvas id="kam" tabindex="0" aria-label="Kamera görüntüsü"></canvas><p id="ipucu"></p></div>
+<p id="kbilgi" class="soluk"></p></section>
+<section id="haritab"><h2>Harita</h2><div class="cerceve"><canvas id="har" tabindex="0" aria-label="Oda haritası. Ok tuşları robotu taşır."></canvas></div>
+<p class="soluk">Sarı daire deneme robotu; sürükle, ucundan çevir. Koyu yerleri kamera görmüyor.</p></section>
+<section id="adimlar">
+<div id="onayk" hidden><h2>Kamera yerinde mi?</h2><p>Son kurulum görüntüde çizili. Mavi noktalar hâlâ yerdeki işaretlerin üstündeyse onayla, değilse aşağıdan yeniden göster.</p><button id="onayla" class="ana">Evet, noktalar yerinde</button><p id="onayson" class="sonuc" role="alert"></p></div>
+<h2>1. Oda ve dört nokta</h2>
+<p>Yere dört işaret koy, aralarını metreyle ölç. İşaretler birbirinden uzak olsun ve robotun gezeceği yeri çevrelesin.</p>
+<div class="sira"><label>Oda genişliği (m)<input id="mg" inputmode="decimal"></label><label>Oda derinliği (m)<input id="md" inputmode="decimal"></label></div>
+<p class="soluk">x sağa, y kameradan uzağa doğru artar. (0, 0) odanın sana göre sol yakın köşesi.</p>
+<table><thead><tr><th>İşaret</th><th>x (m)</th><th>y (m)</th><th>Görüntüde</th></tr></thead><tbody id="noktalar"></tbody></table>
+<button id="kaydet" class="ana" disabled>Dört noktayı kaydet</button>
+<p id="kurson" class="sonuc" role="alert"></p>
+<div id="devami">
+<h2>2. Kontrol et</h2>
+<p>Yerde yerini ölçtüğün beşinci bir noktayı görüntüde göster. Hata 0,2 m'den fazlaysa ölçüleri düzelt.</p>
+<div class="sira"><label>x (m)<input id="kx" inputmode="decimal"></label><label>y (m)<input id="ky" inputmode="decimal"></label><button id="kontrol">Görüntüde göster</button></div>
+<p id="konson" class="sonuc" role="alert"></p>
+<h2>3. Boş odayı göster</h2>
+<p>Algılayıcı bazı insanları kaçırıyor, denemede en çok kara çarşaflı kişiyi. Boş oda bilinirse yeni gelen her büyük cisim de insan sayılır. Program her açıldığında yeniden göster.</p>
+<button id="bos">Odadan çıkıyorum, 8 saniye sonra bak</button><p id="bosson" class="sonuc" role="alert"></p>
+<h2>4. Kameranın gecikmesini ölç</h2>
+<p>Kamerayı bu ekrana çevir. Ekran altı kez yanıp söner; ışığa duyarlılığın varsa bu adımı atla. Sonra kamerayı yerine koyup dört noktayı yeniden göster.</p>
+<button id="gec">Ölç</button><p id="gecson" class="sonuc" role="alert"></p>
+</div>
+<h2>Nerede yanılır</h2>
+<ul><li><b>Önü kapalı:</b> dolap, robot veya başka biri kapatırsa insan görünmez.</li><li><b>Karanlık ve ters ışık:</b> çok karanlıkta robot durur, az ışıkta insan kaçabilir.</li><li><b>Ayna ve cam:</b> yansıma insan sanılır.</li><li><b>Kalabalık:</b> arkadakiler kaçar.</li><li><b>Yatan, eğilen, emekleyen:</b> hiç ölçülmedi.</li></ul>
+</section></main>
+<div id="flas" hidden></div><script src="ekran.js"></script></body></html>

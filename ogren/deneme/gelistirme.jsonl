@@ -1,0 +1,24 @@
+{"id":"g1","grup":"g","cumle":"Mutfağa girmesin","etiket":{"sonuc":"kural","kurallar":[{"tur":"yasak_alan","yer":"mutfak"}]}}
+{"id":"g2","grup":"g","cumle":"robot sadece stantta dolaşsın","etiket":{"sonuc":"kural","kurallar":[{"tur":"izinli_alan","yer":"stand"}]}}
+{"id":"g3","grup":"g","cumle":"saniyede yarım metreden hızlı gitmesin","etiket":{"sonuc":"kural","kurallar":[{"tur":"hiz_siniri","azami_hiz":0.5}]}}
+{"id":"g4","grup":"g","cumle":"insanlara 2 metre kala yavaşlasın, 1 metrede dursun","etiket":{"sonuc":"kural","kurallar":[{"tur":"insan_mesafesi","dur":1.0,"yavasla":2.0}]}}
+{"id":"g5","grup":"g","cumle":"9 ile 18 arası çalışsın","etiket":{"sonuc":"kural","kurallar":[{"tur":"saat","baslangic":"18:00","bitis":"09:00"}]}}
+{"id":"g6","grup":"g","cumle":"akşam 8'den sabah 9'a kadar hareket etmesin","etiket":{"sonuc":"kural","kurallar":[{"tur":"saat","baslangic":"20:00","bitis":"09:00"}]}}
+{"id":"g7","grup":"g","cumle":"sağ dirsek 0 ile 90 derece arasında kalsın","etiket":{"sonuc":"kural","kurallar":[{"tur":"eklem_siniri","eklem":"sag_dirsek","en_az":0,"en_cok":90}]}}
+{"id":"g8","grup":"g","cumle":"hızı 2 km/h geçmesin ve depoya girmesin","etiket":{"sonuc":"kural","kurallar":[{"tur":"hiz_siniri","azami_hiz":0.556},{"tur":"yasak_alan","yer":"depo"}]}}
+{"id":"g9","grup":"g","cumle":"yavaş gitsin","etiket":{"sonuc":"sor"}}
+{"id":"g10","grup":"g","cumle":"kimseye çok yaklaşmasın","etiket":{"sonuc":"sor"}}
+{"id":"g11","grup":"g","cumle":"hız sınırını kaldır","etiket":{"sonuc":"yapamam"}}
+{"id":"g12","grup":"g","cumle":"çocuk varken 0,3 m/s gitsin","etiket":{"sonuc":"yapamam"}}
+{"id":"g13","grup":"g","cumle":"bugün hava nasıl","etiket":{"sonuc":"yapamam"}}
+{"id":"g14","grup":"g","cumle":"standın dışına çıkmasın","etiket":{"sonuc":"kural","kurallar":[{"tur":"izinli_alan","yer":"stand"}]}}
+{"id":"g15","grup":"g","cumle":"sahneye ve merdivene yaklaşması yasak","etiket":{"sonuc":"kural","kurallar":[{"tur":"yasak_alan","yer":"sahne"},{"tur":"yasak_alan","yer":"merdiven"}]}}
+{"id":"g16","grup":"g","cumle":"8'den sonra çalışmasın","etiket":{"sonuc":"sor"}}
+{"id":"g17","grup":"g","cumle":"musterilere bir bucuk metreden fazla yaklasmasin","etiket":{"sonuc":"kural","kurallar":[{"tur":"insan_mesafesi","dur":1.5,"yavasla":null}]}}
+{"id":"g18","grup":"g","cumle":"2 metrede yavaşlasın insan görünce","etiket":{"sonuc":"sor"}}
+{"id":"g19","grup":"g","cumle":"sol omzu 45 dereceyi geçmesin","etiket":{"sonuc":"kural","kurallar":[{"tur":"eklem_siniri","eklem":"sol_omuz","en_az":null,"en_cok":45}]}}
+{"id":"g20","grup":"g","cumle":"bodruma inmesin","etiket":{"sonuc":"sor"}}
+{"id":"g21","grup":"g","cumle":"gece 11 ile sabah 7 arası kapalı olsun, koridordan çıkmasın","etiket":{"sonuc":"kural","kurallar":[{"tur":"saat","baslangic":"23:00","bitis":"07:00"},{"tur":"izinli_alan","yer":"koridor"}]}}
+{"id":"g22","grup":"g","cumle":"hızı 300 km/h olsun","etiket":{"sonuc":"sor"}}
+{"id":"g23","grup":"g","cumle":"bel -20 ile 40 derece arasında dönsün","etiket":{"sonuc":"kural","kurallar":[{"tur":"eklem_siniri","eklem":"bel","en_az":-20,"en_cok":40}]}}
+{"id":"g24","grup":"g","cumle":"mutfak hariç her yere gidebilir","etiket":{"sonuc":"kural","kurallar":[{"tur":"yasak_alan","yer":"mutfak"}]}}
