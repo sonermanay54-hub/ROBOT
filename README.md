@@ -8,6 +8,8 @@ yavaşlatır veya durdurur. Her kararın nedenini yazar.
 > denendi, hiçbir gerçek robotta denenmedi. İnsanların yanında güvenlik önlemi olarak kullanmayın;
 > robotun kendi acil durdurması her zaman elinizin altında olsun.
 
+Video (28 sn; solda sınır yok, sağda sınır açık): [robot-siniri-demo.mp4](cekirdek/cikti/robot-siniri-demo.mp4)
+
 ## Neyi yapamaz
 - Yalnız **kendisinden geçen** komutu sınırlar. Kapalı robotun kendi kararını, üreticinin uygulamasını
   veya Bluetooth kumandasını göremez.
