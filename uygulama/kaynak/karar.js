@@ -1,15 +1,16 @@
 /* Robot Sınırı - karar motoru, tarayıcı sürümü. cekirdek/robot_siniri/{geometri,kurallar,motor,kayit}.py
-   dosyalarının birebir karşılığıdır (SPEC karar hesabı v0.2). İkisi test/karsilastir.py ile aynı vakalarda ölçülür.
+   dosyalarının birebir karşılığıdır (çekirdek 0.3.0, SPEC karar hesabı v0.3). İkisi test/karsilastir.py ile aynı vakalarda ölçülür.
    Ekrana dokunmaz; tarayıcıda ve Node'da çalışır. Prototip: sertifikalı güvenlik ürünü değildir. */
 (function (kok) {
   "use strict";
   const INSAN_YARICAPI = 0.25, INSAN_HIZI_BILINMIYOR = 1.6, VERI_OMRU = 0.5, KOMUT_OMRU = 0.3, GELECEK_PAYI = 0.05;
   const SAAT_SICRAMASI = 5, EN_KUCUK_HIZ = 0.02, EKLEM_PAYI = 3, EKLEM_ESKIME = 0.5, EPS = 1e-9;
-  const PROFIL = Object.freeze({ yaricap: 0.40, azami_hiz: 1.0, azami_donus: 1.0, fren: 0.8, donus_freni: 2.0, gecikme: 0.15, dongu: 0.05, pay: 0.10, eklemler: [], azami_eklem_hizi: 90 });
-  const ALANLAR = { yasak_alan: ["cokgen"], izinli_alan: ["cokgen"], hiz_siniri: ["azami_hiz"], insan_mesafesi: ["yavasla", "dur"], saat: ["baslangic", "bitis"], eklem_siniri: ["eklem", "en_az", "en_cok"] };
+  const PROFIL = Object.freeze({ yaricap: 0.40, erisim: 0, azami_hiz: 1.0, azami_donus: 1.0, fren: 0.8, donus_freni: 2.0, gecikme: 0.15, dongu: 0.05, en_uzun_dongu: 0.10, pay: 0.10, eklemler: [], azami_eklem_hizi: 90 });
+  const ALANLAR = { yasak_alan: ["cokgen"], izinli_alan: ["cokgen"], hiz_siniri: ["azami_hiz"], insan_mesafesi: ["yavasla", "dur"], saat: ["baslangic", "bitis"], eklem_siniri: ["eklem", "en_az", "en_cok"], sorumlu_baglantisi: ["en_cok_sessizlik"] };
 
   const sayi = x => typeof x === "number" && Number.isFinite(x);
   const sonlu = (...d) => d.every(v => sayi(v) && Math.abs(v) < 1e6);
+  const zaman = v => typeof v === "number" && Math.abs(v) < 1e12;
   const nesne = x => x !== null && typeof x === "object" && !Array.isArray(x);
   const tr = (x, n = 1) => x.toFixed(n).replace(".", ",");
   const tekil = l => [...new Set(l)], kalan = (a, b) => ((a % b) + b) % b;
@@ -66,6 +67,9 @@
     return e;
   }
 
+  function kutu(nok) { const x = nok.map(p => p[0]), y = nok.map(p => p[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; }
+  const kutuUzakligi = (a, b) => Math.hypot(Math.max(0, a[0] - b[2], b[0] - a[2]), Math.max(0, a[1] - b[3], b[1] - a[3]));
+
   /* ---- kural dosyası denetimi: Türkçe hata listesi döner, boşsa dosya geçerli ---- */
   function saatDk(s) { const m = typeof s === "string" && /^([01]\d|2[0-3]):([0-5]\d)$/.exec(s); return m ? +m[1] * 60 + +m[2] : null; }
   const arada = (v, a, b) => sayi(v) && v >= a && v <= b;
@@ -110,8 +114,10 @@
       else if (k.tur === "saat") {
         const a = saatDk(k.baslangic), b = saatDk(k.bitis);
         if (a === null || b === null) ekle("saatler 22:00 gibi yazılmalı."); else if (a === b) ekle("başlangıç ve bitiş aynı saat olamaz.");
-      } else if (!metin(k.eklem) || !arada(k.en_az, -360, 360) || !arada(k.en_cok, -360, 360) || k.en_az >= k.en_cok) ekle("eklem açıları hatalı.");
+      } else if (k.tur === "sorumlu_baglantisi") { if (!arada(k.en_cok_sessizlik, .5, 10)) ekle("sessizlik süresi 0,5 ile 10 saniye arasında olmalı."); }
+      else if (!metin(k.eklem) || !arada(k.en_az, -360, 360) || !arada(k.en_cok, -360, 360) || k.en_az >= k.en_cok) ekle("eklem açıları hatalı.");
     });
+    if (d.kurallar.reduce((n, k) => n + (nesne(k) && Array.isArray(k.cokgen) ? k.cokgen.length : 0), 0) > 1000) h.push("Alanların toplam köşesi 1000'den çok olamaz.");
     return h;
   }
   /* Metinden okur. Aynı bilgi iki kez yazılmışsa JSON.parse sonuncuyu sessizce alır; burada reddedilir. */
@@ -135,12 +141,14 @@
     /* dosya: kurallar.json nesnesi. Geçersizse motor her komuta "dur" der. */
     constructor(dosya, profil) {
       this.profil = Object.assign({}, PROFIL, profil);
-      this.sonSimdi = this.sonDurum = this.sonInsanT = this.sonSira = this.sonKomutT = this.saatFarki = this.sicramaSonu = this.sonEklemAn = this.hizIzni = null;
-      this.saatKilidi = false; this.sonEklem = {}; this.izinGecmisi = [];
+      this.sonSimdi = this.sonDurum = this.sonInsanT = this.sonSira = this.sonKomutT = this.saatFarki = this.sicramaSonu = this.sonEklemAn = this.sorumluSon = null;
+      this.saatKilidi = this.sorumluKilidi = false; this.sonEklem = {};
+      this.izinler = []; // [an, vx, vy, wz]: robota verilenler
+      this.izler = [];   // [an, x, y, sürat]: konum ile hız uyuşuyor mu
       this.kurallariDegistir(dosya);
     }
     kurallariDegistir(dosya) {
-      this.sinirlar = {};
+      this.sinirlar = {}; this.sorumlu = [];
       const h = dogrula(dosya);
       if (h.length) { this.hata = h[0]; return false; }
       const e = t => dosya.kurallar.filter(k => k.etkin && k.tur === t);
@@ -154,32 +162,60 @@
       const { genislik: W, derinlik: D } = dosya.mekan;
       this.mekan = [[0, 0], [W, 0], [W, D], [0, D]];
       this.yasak = e("yasak_alan"); this.izinli = e("izinli_alan"); this.hiz = e("hiz_siniri"); this.insan = e("insan_mesafesi"); this.saat = e("saat");
+      this.sorumlu = e("sorumlu_baglantisi").sort((a, b) => a.en_cok_sessizlik - b.en_cok_sessizlik);
       this.hata = null;
+      for (const [ad, [alt, ust]] of Object.entries(this.sinirlar)) if (Object.hasOwn(this.sonEklem, ad) && !(alt <= this.sonEklem[ad] && this.sonEklem[ad] <= ust)) delete this.sonEklem[ad]; // eski hedef yeni sınırı aşmasın
       return true;
     }
     saatiOnayla() { this.saatKilidi = false; this.saatFarki = null; }
 
-    /* durum: {t,x,y,yon,vx,vy,wz,insanlar:[{x,y,hiz}]|null,insan_t,saat,eklemler,eklem_t}; saat = yerel saat, saniye
+    /* ---- sorumlunun telefonu ---- */
+    sorumluSustu(an) {
+      if (this.hata !== null || !this.sorumlu.length || !this.sorumluSon) return false;
+      const gecen = an - this.sorumluSon[0];
+      return gecen >= this.sorumlu[0].en_cok_sessizlik || gecen < -GELECEK_PAYI;
+    }
+    /* Telefondan "buradayım". Geçersiz sinyal sayılmaz ve sessizliği bozmaz. */
+    sorumluSinyali(simdi, t, sira) {
+      if (!zaman(simdi) || !zaman(t) || t > simdi + GELECEK_PAYI || !Number.isInteger(sira)) return false;
+      if (this.sorumluSon) {
+        if (t < this.sorumluSon[0] || sira <= this.sorumluSon[1]) return false;
+        if (this.sorumluSustu(t)) this.sorumluKilidi = true; // arada sustu, o sırada karar istenmemiş olabilir
+      }
+      this.sorumluSon = [t, sira];
+      return true;
+    }
+    /* Bir insan durumu gördü ve devam dedi. Telefon şu an bağlı değilse geçmez. */
+    sorumluyuOnayla(simdi) {
+      if (!zaman(simdi) || !this.sorumluSon || this.sorumluSustu(simdi)) return false;
+      this.sorumluKilidi = false;
+      return true;
+    }
+    /* Motora sormadan "dur" gönderildiğinde bildirilir */
+    durduruldu(simdi) { if (zaman(simdi)) this.izinYaz(simdi, 0, 0, 0); }
+
+    /* durum: {t,x,y,yon,vx,vy,wz,insanlar:[{x,y,hiz,pay}]|null,insan_t,saat,eklemler,eklem_t}; saat = yerel saat, saniye
        komut: {vx,vy,wz,t,sira,eklemler}. Asla hata fırlatmaz, en kötü "dur" der. */
     kararVer(simdi, durum, komut) {
       let alarm = null, k;
       try { alarm = this.uyum(simdi, durum); k = this.karar(simdi, durum, komut); }
       catch (d) { k = d instanceof Dur ? this.durdur(d.neden, d.kural) : this.durdur("İç hata"); }
       if (alarm) k.alarm = alarm;
-      if (sonlu(simdi)) this.hizBeklentisi(simdi, Math.hypot(k.vx, k.vy));
+      if (zaman(simdi)) this.izinYaz(simdi, k.vx, k.vy, k.wz);
       return k;
     }
-    durdur(neden, kural = ["_sistem"]) { return { karar: "dur", vx: 0, vy: 0, wz: 0, kural: tekil(kural), neden, eklemler: { ...this.sonEklem }, alarm: null }; }
+    durdur(neden, kural = ["_sistem"]) { return { karar: "dur", vx: 0, vy: 0, wz: 0, kural: tekil(kural), neden, eklemler: { ...this.sonEklem }, alarm: null, tam_dur: true }; }
 
     karar(simdi, d, k) {
       if (this.hata !== null) throw new Dur(`Kural dosyası geçersiz: ${this.hata}`);
-      if (!sonlu(simdi)) throw new Dur("Sistem saati okunamıyor");
+      if (!zaman(simdi)) throw new Dur("Sistem saati okunamıyor");
       if (this.sonSimdi !== null && simdi < this.sonSimdi) throw new Dur("Sistem saati geriye gitti");
       this.sonSimdi = simdi;
       if (this.saat.length && nesne(d) && sayi(d.saat)) {
         const f = d.saat - simdi;
         if (this.saatFarki === null) this.saatFarki = f; else if (Math.abs(f - this.saatFarki) > SAAT_SICRAMASI) this.saatKilidi = true;
       }
+      if (this.sorumluSustu(simdi)) this.sorumluKilidi = true; // başka bir neden önce durdursa da kilit işlesin
       const yas = this.durumDenetimi(simdi, d);
       this.komutDenetimi(simdi, k);
 
@@ -192,65 +228,85 @@
       else if (s * v < EN_KUCUK_HIZ && s * w < EN_KUCUK_HIZ && s < 1) { s = 0; karar = "dur"; }
       else karar = s >= 1 ? "gecir" : "yavaslat";
       if (ek.length) { kural = tekil(kural.concat(ek)); neden = karar === "gecir" ? en : `${neden}. ${en}`; if (karar === "gecir") karar = "yavaslat"; }
-      return { karar, vx: k.vx * s, vy: k.vy * s, wz: k.wz * s, kural, neden, eklemler, alarm: null };
+      return { karar, vx: k.vx * s, vy: k.vy * s, wz: k.wz * s, kural, neden, eklemler, alarm: null, tam_dur: tamDur };
     }
     durumDenetimi(simdi, d) {
-      if (!nesne(d) || !sonlu(d.t, d.x, d.y, d.yon, d.vx, d.vy, d.wz)) throw new Dur("Konum verisi eksik veya bozuk");
+      if (!nesne(d) || !zaman(d.t) || !sonlu(d.x, d.y, d.yon)) throw new Dur("Konum verisi eksik veya bozuk");
+      if (!sonlu(d.vx, d.vy, d.wz)) throw new Dur("Robotun ölçülen hızı bilinmiyor");
       const yas = simdi - d.t, o = this.sonDurum;
       if (yas > VERI_OMRU) throw new Dur(`Konum verisi ${tr(yas)} s eski`);
       if (yas < -GELECEK_PAYI) throw new Dur("Konum verisinin zamanı ileride görünüyor");
       if (o !== null) {
         if (d.t < o.t) throw new Dur("Eski konum verisi yeniden geldi");
-        if (Math.hypot(d.x - o.x, d.y - o.y) > 2 * this.profil.azami_hiz * (d.t - o.t) + 0.3) this.sicramaSonu = simdi + 1;
+        const p = this.profil, f = d.yon - o.yon, donus = Math.abs(f - 2 * Math.PI * Math.round(f / (2 * Math.PI)));
+        if (Math.hypot(d.x - o.x, d.y - o.y) > 2 * p.azami_hiz * (d.t - o.t) + 0.3 || donus > 2 * p.azami_donus * (d.t - o.t) + 0.5) { this.izler = []; this.sicramaSonu = simdi + 1; }
       }
-      this.sonDurum = { t: d.t, x: d.x, y: d.y };
+      this.sonDurum = { t: d.t, x: d.x, y: d.y, yon: d.yon };
       if (this.sicramaSonu !== null) {
         if (simdi < this.sicramaSonu) throw new Dur("Konum aniden değişti, 1 s tutarlı veri bekleniyor");
         this.sicramaSonu = null;
       }
+      this.konumHizUyumu(d);
       return Math.max(0, yas);
+    }
+    /* Konum, bildirilen hızın açıklayamayacağı kadar kayıyorsa veriye güvenilmez */
+    konumHizUyumu(d) {
+      const iz = this.izler;
+      if (!iz.length || d.t > iz[iz.length - 1][0]) iz.push([d.t, d.x, d.y, Math.hypot(d.vx, d.vy)]);
+      while (iz.length > 2 && iz[1][0] <= d.t - 0.4) iz.shift();
+      const a = iz[0], b = iz[iz.length - 1], sure = b[0] - a[0];
+      if (sure >= 0.3 && sure <= 1 && Math.hypot(b[1] - a[1], b[2] - a[2]) > (Math.max(...iz.map(i => i[3])) + 0.3) * sure + 0.1) throw new Dur("Konum ile ölçülen hız birbirini tutmuyor");
     }
     komutDenetimi(simdi, k) {
       if (!nesne(k) || !sonlu(k.vx, k.vy, k.wz)) throw new Dur("Komut sayı değil");
       if (k.eklemler !== undefined && (!nesne(k.eklemler) || !Object.values(k.eklemler).every(h => sonlu(h)))) throw new Dur("Eklem komutu bozuk");
-      if (!sonlu(k.t)) throw new Dur("Komutun zamanı yok");
+      if (!zaman(k.t)) throw new Dur("Komutun zamanı yok");
       if (simdi - k.t > KOMUT_OMRU) throw new Dur(`Komut ${tr(simdi - k.t)} s gecikmiş`);
       if (simdi - k.t < -GELECEK_PAYI) throw new Dur("Komutun zamanı ileride görünüyor");
-      if (!Number.isInteger(k.sira)) throw new Dur("Komutun sıra numarası yok");
+      if (!Number.isInteger(k.sira) || Math.abs(k.sira) >= 2 ** 62) throw new Dur("Komutun sıra numarası yok");
       if (this.sonSira !== null && (k.sira <= this.sonSira || k.t < this.sonKomutT)) throw new Dur("Eski komut yeniden geldi");
       this.sonSira = k.sira; this.sonKomutT = k.t;
     }
     /* robot verilen komuta uyuyor mu? */
-    hizBeklentisi(simdi, verilen) {
-      const o = this.hizIzni, p = this.profil;
-      const kalanHiz = o ? Math.max(0, o[1] - p.fren * Math.max(0, simdi - o[0])) : 0;
-      this.hizIzni = [simdi, Math.max(verilen, kalanHiz)];
-      if (!o) this.izinGecmisi = [];
-      const g = this.izinGecmisi; g.push(this.hizIzni);
-      const sinir = simdi - p.gecikme - VERI_OMRU - 2 * p.dongu;
-      while (g.length > 2 && g[1][0] < sinir) g.shift();
+    izinYaz(simdi, vx, vy, wz) {
+      const iz = this.izinler, p = this.profil, s = iz[iz.length - 1];
+      if (s && s[1] === vx && s[2] === vy && s[3] === wz) return;
+      iz.push([simdi, vx, vy, wz]);
+      const omur = VERI_OMRU + p.gecikme + p.azami_hiz / p.fren + 1;
+      while (iz.length > 1 && iz[1][0] < simdi - omur) iz.shift();
     }
+    /* an'da veya sonra robotta etkili olabilecek izinler */
+    etkinIzinler(an) { const iz = this.izinler, g = this.profil.gecikme; return iz.filter((q, n) => n + 1 === iz.length || iz[n + 1][0] + g > an); }
     uyum(simdi, d) {
-      if (!this.hizIzni || !nesne(d) || !sonlu(simdi, d.t, d.vx, d.vy)) return null;
-      const p = this.profil, bas = d.t - p.gecikme - 2 * p.dongu, g = this.izinGecmisi;
-      const izin = g.filter(([t]) => bas <= t && t <= d.t + p.dongu).map(q => q[1]);
-      if (!izin.length || g[0][0] > bas) return null;
-      const hiz = Math.hypot(d.vx, d.vy);
-      return hiz > Math.max(...izin) + 0.15 ? `Robot verilen komuttan hızlı gidiyor (${tr(hiz, 2)} m/s)` : null;
+      const p = this.profil, iz = this.izinler;
+      if (!iz.length || !nesne(d) || !zaman(d.t) || !sonlu(d.vx, d.vy, d.wz)) return null;
+      if (d.t < iz[0][0] + p.gecikme + p.azami_hiz / p.fren) return null; // daha önce ne verildiğini bilmiyoruz
+      const bolge = [[0, 0]], don = [0];
+      for (let n = 0; n < iz.length; n++) {
+        const [t, vx, vy, wz] = iz[n];
+        if (t > d.t + p.dongu) break;
+        const gecen = n + 1 < iz.length ? Math.max(0, d.t - iz[n + 1][0] - p.gecikme - p.dongu) : 0, v = Math.hypot(vx, vy), k = v ? Math.max(0, 1 - (p.fren * gecen) / v) : 0;
+        bolge.push([k * vx, k * vy]); don.push(Math.sign(wz) * Math.max(0, Math.abs(wz) - p.donus_freni * gecen));
+      }
+      const fark = bolgeNokta(disbukeyOrtu(bolge), [d.vx, d.vy]);
+      if (fark > 0.2) return `Robot verilen komuta uymuyor: hız farkı ${tr(fark, 2)} m/s`;
+      return Math.min(...don) - 0.4 <= d.wz && d.wz <= Math.max(...don) + 0.4 ? null : "Robot verilen komuta uymuyor: beklenmeyen dönüş";
     }
-    /* E(s): robot merkezinin duruncaya kadar bulunabileceği bölge */
-    zarf(d, k, s, yas) {
-      const p = this.profil, v0 = Math.hypot(d.vx, d.vy) > 0.03 ? [d.vx, d.vy] : [0, 0], v1 = [s * k.vx, s * k.vy];
-      const V = Math.max(Math.hypot(...v0), Math.hypot(...v1)), T = p.gecikme + p.dongu + yas;
+    /* E(s): robot merkezinin duruncaya kadar bulunabileceği bölge. Ölçülen hız, yolda olan izinler ve yeni komut birlikte sayılır. */
+    zarf(d, k, s, yas, etkin) {
+      const p = this.profil, yeni = [s * k.vx, s * k.vy, s * k.wz], olculen = Math.hypot(d.vx, d.vy) > 0.03 ? [d.vx, d.vy] : [0, 0];
+      const kaynak = [[...olculen, Math.abs(d.wz) > 0.03 ? d.wz : 0], yeni, ...etkin.map(q => q.slice(1))];
+      const V = Math.max(...kaynak.map(q => Math.hypot(q[0], q[1]))), T = p.gecikme + p.en_uzun_dongu + yas;
       if (V === 0) return [[[d.x, d.y]], T];
-      const L = T + V / (2 * p.fren), aci = [0];
-      for (const w of [Math.abs(d.wz) > 0.03 ? d.wz : 0, s * k.wz]) aci.push(w * T + (w * Math.abs(w)) / (2 * p.donus_freni));
-      let a0 = Math.min(...aci), a1 = Math.max(...aci);
+      const L = T + V / (2 * p.fren), w1 = Math.max(0, ...kaynak.map(q => q[2])), w0 = Math.min(0, ...kaynak.map(q => q[2]));
+      let a1 = w1 * T + (w1 * w1) / (2 * p.donus_freni), a0 = w0 * T - (w0 * w0) / (2 * p.donus_freni);
       if (a1 - a0 > 2 * Math.PI) { a0 = 0; a1 = 2 * Math.PI; }
       const n = Math.max(1, Math.ceil((a1 - a0) / 0.3)), adim = (a1 - a0) / n, disa = 1 / Math.cos(adim / 2), nok = [[d.x, d.y]];
+      const uclar = kaynak.filter(q => q[0] || q[1]).map(q => [q[0] * L, q[1] * L]), ongoru = p.gecikme + p.en_uzun_dongu + p.dongu;
+      uclar.push([yeni[0] * (L + ongoru), yeni[1] * (L + ongoru)]); // yeni komut biraz uzun sayılır: sonraki döngüde ani "dur" gerekmesin
       for (let i = 0; i <= n; i++) {
-        const a = d.yon + a0 + i * adim, c = Math.cos(a), sn = Math.sin(a);
-        for (const [vx, vy] of [v0, v1]) { const ux = vx * L * disa, uy = vy * L * disa; nok.push([d.x + c * ux - sn * uy, d.y + sn * ux + c * uy]); }
+        const a = d.yon + a0 + i * adim, c = Math.cos(a) * disa, sn = Math.sin(a) * disa;
+        for (const [x, y] of uclar) nok.push([d.x + c * x - sn * y, d.y + sn * x + c * y]);
       }
       return [disbukeyOrtu(nok), T + V / p.fren];
     }
@@ -263,34 +319,38 @@
     }
     /* [s, kural id'leri, neden]. s null ise her şey durur. */
     olcek(simdi, d, k, yas) {
-      const p = this.profil, gerek = p.yaricap + p.pay, v = Math.hypot(k.vx, k.vy), w = Math.abs(k.wz), merkez = [d.x, d.y];
-      const bellek = new Map(), zarf = s => { if (!bellek.has(s)) bellek.set(s, this.zarf(d, k, s, yas)); return bellek.get(s); };
+      const p = this.profil, gov = Math.max(p.yaricap, p.erisim), gerek = gov + p.pay, etkin = this.etkinIzinler(d.t), v = Math.hypot(k.vx, k.vy), w = Math.abs(k.wz), merkez = [d.x, d.y];
+      const bellek = new Map(), zarf = s => { if (!bellek.has(s)) bellek.set(s, this.zarf(d, k, s, yas, etkin)); return bellek.get(s); };
       const sonuc = [], ekle = (s, id, neden) => { if (s === null) sonuc.push([0, id, neden]); else if (s < 1) sonuc.push([s, id, neden]); };
 
       if (this.saat.length) {
         const id = this.saat.map(r => r.id);
         if (!sayi(d.saat)) throw new Dur("Saat bilinmiyor", id);
         if (this.saatKilidi) throw new Dur("Saat değiştirilmiş görünüyor, onay bekleniyor", id);
-        const sn = kalan(d.saat, 86400), once = p.gecikme + p.dongu + Math.max(v, Math.hypot(d.vx, d.vy)) / p.fren;
+        const sn = kalan(d.saat, 86400), once = p.gecikme + p.en_uzun_dongu + Math.max(v, Math.hypot(d.vx, d.vy), ...etkin.map(q => Math.hypot(q[1], q[2]))) / p.fren;
         for (const r of this.saat) {
           const b = saatDk(r.baslangic) * 60, uzun = kalan(saatDk(r.bitis) * 60 - b, 86400);
           if (kalan(sn - b, 86400) < uzun || kalan(sn + once - b, 86400) < uzun) throw new Dur(`${r.ad}: bu saatte hareket yasak`, [r.id]);
         }
       }
+      if (this.sorumlu.length) {
+        const r = this.sorumlu[0];
+        if (!this.sorumluSon) throw new Dur(`${r.ad}: sorumlunun telefonu hiç bağlanmadı`, [r.id]);
+        if (this.sorumluKilidi) throw new Dur(`${r.ad}: sorumlunun telefonu sustu, onay bekleniyor`, [r.id]);
+      }
       const vref = Math.min(p.azami_hiz, ...this.hiz.map(r => r.azami_hiz));
       if (this.insan.length) {
         const id = this.insan.map(r => r.id);
-        if (!Array.isArray(d.insanlar) || !sonlu(d.insan_t)) throw new Dur("İnsan algılama verisi yok", id);
+        if (!Array.isArray(d.insanlar) || !zaman(d.insan_t)) throw new Dur(d.insan_neden ? [...String(d.insan_neden)].slice(0, 80).join("") : "İnsan algılama verisi yok", id);
         let iyas = simdi - d.insan_t;
         if (iyas > VERI_OMRU) throw new Dur(`İnsan verisi ${tr(iyas)} s eski`, id);
         if (iyas < -GELECEK_PAYI) throw new Dur("İnsan verisinin zamanı ileride görünüyor", id);
         if (this.sonInsanT !== null && d.insan_t < this.sonInsanT) throw new Dur("Eski insan verisi yeniden geldi", id);
         this.sonInsanT = d.insan_t; iyas = Math.max(0, iyas);
-        const govde = p.yaricap + INSAN_YARICAPI;
         for (const i of d.insanlar) {
-          const bilinmez = i && (i.hiz === null || i.hiz === undefined);
-          if (!nesne(i) || !sonlu(i.x, i.y) || (!bilinmez && !(sonlu(i.hiz) && i.hiz >= 0))) throw new Dur("İnsan verisi bozuk", id);
-          const ih = bilinmez ? INSAN_HIZI_BILINMIYOR : Math.max(0.3, i.hiz + 0.2), simdiki = Math.hypot(i.x - d.x, i.y - d.y), aralik = simdiki - govde;
+          const bilinmez = i && (i.hiz === null || i.hiz === undefined), kpay = i && i.pay !== undefined ? i.pay : 0;
+          if (!nesne(i) || !sonlu(i.x, i.y, kpay) || kpay < 0 || (!bilinmez && !(sonlu(i.hiz) && i.hiz >= 0))) throw new Dur("İnsan verisi bozuk", id);
+          const govde = gov + INSAN_YARICAPI + kpay, ih = bilinmez ? INSAN_HIZI_BILINMIYOR : Math.max(0.3, i.hiz + 0.2), simdiki = Math.hypot(i.x - d.x, i.y - d.y), aralik = simdiki - govde;
           for (const r of this.insan) {
             const uzak = `İnsan ${tr(Math.max(0, aralik))} m yakında`;
             if (aralik < r.dur) return [null, [r.id], uzak];
@@ -304,15 +364,17 @@
       for (const r of this.hiz) if (v > r.azami_hiz) ekle(r.azami_hiz / v, r.id, `${r.ad}: en çok ${tr(r.azami_hiz, 2)} m/s`);
 
       for (const r of this.yasak) {
-        const c = r.cokgen, u0 = icinde(merkez, c) ? 0 : bolgeSinir([merkez], c);
-        if (u0 < p.yaricap) throw new Dur(`Robot yasak alanda: ${r.ad}. Elle kurtarın`, [r.id]);
+        const c = r.cokgen;
+        if (kutuUzakligi(kutu(zarf(1)[0]), kutu(c)) > gerek) continue; // yakınında bile değil
+        const u0 = icinde(merkez, c) ? 0 : bolgeSinir([merkez], c);
+        if (u0 < gov) throw new Dur(`Robot yasak alanda: ${r.ad}. Elle kurtarın`, [r.id]);
         const enAz = Math.min(gerek, u0) - 1e-9;
         ekle(this.enBuyuk(s => bolgeSinir(zarf(s)[0], c) >= enAz), r.id, `Yasak alana yaklaşıyor: ${r.ad}`);
       }
       const icOlcek = c => {
         if (!icinde(merkez, c)) return [false, null];
         const u0 = bolgeSinir([merkez], c);
-        if (u0 < p.yaricap) return [false, null];
+        if (u0 < gov) return [false, null];
         const enAz = Math.min(gerek, u0) - 1e-9;
         return [true, this.enBuyuk(s => bolgeSinir(zarf(s)[0], c) >= enAz)];
       };
@@ -331,7 +393,7 @@
     }
     eklem(simdi, d, k) {
       const cikan = {}, kural = [], neden = [], p = this.profil;
-      const olcum = nesne(d.eklemler) && sonlu(d.eklem_t) && simdi - d.eklem_t >= -GELECEK_PAYI && simdi - d.eklem_t <= EKLEM_ESKIME ? d.eklemler : {};
+      const olcum = nesne(d.eklemler) && zaman(d.eklem_t) && simdi - d.eklem_t >= -GELECEK_PAYI && simdi - d.eklem_t <= EKLEM_ESKIME ? d.eklemler : {};
       const gecen = this.sonEklemAn === null ? p.dongu : Math.min(2 * p.dongu, Math.max(0, simdi - this.sonEklemAn)), adim = p.azami_eklem_hizi * gecen;
       this.sonEklemAn = simdi;
       for (const [ad, hedef] of Object.entries(k.eklemler)) {
@@ -341,7 +403,9 @@
         const bas = onceki !== undefined && Math.abs(onceki - simdiki) <= 15 ? onceki : simdiki, sik = Math.min(Math.max(hedef, alt), ust);
         if (sik !== hedef) { kural.push(...id); neden.push(`${ad} sınırda`); }
         const yeni = bas < alt ? (hedef > bas ? Math.min(hedef, ust) : bas) : bas > ust ? (hedef < bas ? Math.max(hedef, alt) : bas) : sik;
-        cikan[ad] = Math.min(Math.max(yeni, bas - adim), bas + adim);
+        let son = Math.min(Math.max(yeni, bas - adim), bas + adim);
+        if (alt <= simdiki && simdiki <= ust) son = Math.min(Math.max(son, alt), ust);
+        cikan[ad] = son;
       }
       Object.assign(this.sonEklem, cikan);
       return [cikan, tekil(kural), neden.join("; ")];
@@ -396,8 +460,8 @@
     return JSON.stringify(o);
   }
   const ozetle = s => { const { ozet, ...gerisi } = s; return sha256(kanonik(gerisi)); };
-  function satirYap(onceki, t, istenen, k, konum, tekrar) {
-    const s = sade({ t, karar: k.karar, kural: k.kural, neden: k.neden, istenen: { vx: istenen.vx, vy: istenen.vy, wz: istenen.wz }, uygulanan: { vx: k.vx, vy: k.vy, wz: k.wz }, konum });
+  function satirYap(onceki, t, istenen, k, konum, tekrar, ek) {
+    const s = sade({ t, karar: k.karar, kural: k.kural, neden: k.neden, istenen: { vx: istenen.vx, vy: istenen.vy, wz: istenen.wz }, uygulanan: { vx: k.vx, vy: k.vy, wz: k.wz }, konum, ...ek });
     if (tekrar) s.tekrar = tekrar;
     if (k.alarm) s.alarm = k.alarm;
     s.onceki_ozet = onceki ? onceki.ozet : BAS;

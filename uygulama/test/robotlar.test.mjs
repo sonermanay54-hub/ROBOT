@@ -17,6 +17,7 @@ test("çeviricilerin sonucu: saat ve kol hiçbirine gitmez, altı hedefin zayıf
   for (const [i, t] of [["nav2", "yasak_alan"], ["nav2", "izinli_alan"], ["nav2", "insan_mesafesi"], ["rmf", "yasak_alan"], ["rmf", "hiz_siniri"], ["valetudo", "yasak_alan"], ["spot", "yasak_alan"], ["spot", "hiz_siniri"], ["temi", "yasak_alan"], ["temi", "hiz_siniri"]]) assert.equal(al(i, t).s, "zayif", i + t);
   assert.equal(al("nav2", "hiz_siniri").s, "alir"); assert.match(al("vda5050", "yasak_alan").neden, /destekliyorsa/);
 });
+test("telefon kuralı aranmadı: her robotta bilinmiyor", () => { for (const i of ["", ...ids]) assert.equal(S.bak(i, dosya(["sorumlu_baglantisi", { en_cok_sessizlik: 2 }]))[0].s, "bilinmiyor"); });
 test("tanınmayan robotta her şey bilinmiyor", () => { for (const i of ["", null, undefined, "yokboyle", "__proto__", "constructor"]) assert.ok(S.bak(i, dosya()).every(r => r.s === "bilinmiyor"), String(i)); });
 test("sığmayan değerler", () => {
   for (const [i, v, s] of [["agibot_x2", .5, "sigmaz"], ["agibot_x2", .8, "zayif"], ["temi", .2, "sigmaz"], ["temi", .3, "zayif"], ["bear", .1, "sigmaz"], ["bear", .5, "alir"], ["nav2", 0, "sigmaz"], ["unitree_g1", 0, "yok"]]) assert.equal(al(i, "hiz_siniri", { azami_hiz: v }).s, s, i + v);

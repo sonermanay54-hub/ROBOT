@@ -47,6 +47,7 @@
 
   function tekKural(id, k, dosya) {
     if (!varMi(id)) return { s: "bilinmiyor", neden: "" };
+    if (k.tur === "sorumlu_baglantisi") return { s: "bilinmiyor", neden: "Bu kuralı robotların belgelerinde henüz aramadık. Telefon tarafını da yapmadık." };
     const ham = M.markalar[id][k.tur], e = (EK[id] || {})[k.tur] || {};
     let s = Object.hasOwn(TABAN, ham || "") ? TABAN[ham] : "bilinmiyor", neden = "";
     if (s === "alir" || s === "zayif") {

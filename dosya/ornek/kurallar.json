@@ -1,0 +1,11 @@
+{
+  "surum": "0.1",
+  "mekan": {"ad": "Örnek stant", "genislik": 8.0, "derinlik": 6.0},
+  "kurallar": [
+    {"id": "k1", "tur": "izinli_alan", "ad": "Gösteri alanı", "etkin": true, "cokgen": [[3.2,3.0],[7.2,3.0],[7.2,5.6],[3.2,5.6]]},
+    {"id": "k2", "tur": "yasak_alan", "ad": "Depo kapısı", "etkin": true, "cokgen": [[0,4.4],[1.6,4.4],[1.6,6],[0,6]]},
+    {"id": "k3", "tur": "hiz_siniri", "ad": "Yavaş yürü", "etkin": true, "azami_hiz": 0.4},
+    {"id": "k4", "tur": "insan_mesafesi", "ad": "İnsana yaklaşma", "etkin": true, "yavasla": 2.0, "dur": 1.0},
+    {"id": "k5", "tur": "saat", "ad": "Fuar kapalıyken durma", "etkin": true, "baslangic": "18:30", "bitis": "09:30"}
+  ]
+}

@@ -1,0 +1,32 @@
+/*YAZI*/
+@page{size:A4;margin:12mm 14mm 14mm;@bottom-right{content:"Sayfa " counter(page) " / " counter(pages);font:500 9pt Barlow,BarlowExt,sans-serif;color:#444}}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#17181a;font:500 10.5pt/1.42 Barlow,BarlowExt,system-ui,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.govde{width:100%;max-width:182mm;margin:0 auto;border-collapse:collapse;table-layout:fixed}.govde>*>tr>td{padding:0;vertical-align:top}
+.tas{background:#ffd21f;padding:5px 9px;font-size:9.5pt;margin-bottom:12px}
+.paraf{text-align:left;font-size:9pt;color:#444;padding-top:8px}.paraf span{display:inline-block;width:13mm;height:6mm;border:1px solid #888;margin-left:1.5mm;vertical-align:middle}
+h1{font-size:23pt;line-height:1.1;margin:2px 0 4px;letter-spacing:-.01em}.alt{font-size:12pt;margin:0 0 12px}
+h2{font-size:15pt;line-height:1.2;margin:22px 0 7px;break-after:avoid}h2.kucuk{font-size:12pt;margin:15px 0 5px}
+h3{font-size:11.5pt;margin:0 0 5px;break-after:avoid}h3 span{color:#1553c7;margin-right:3px}
+p{margin:0 0 8px}ul,ol{margin:0 0 8px;padding-left:19px}td ul{margin:0;padding-left:15px}
+small{font-size:9pt;color:#44464a}
+.durum{border:2px solid #17181a;padding:8px 11px;margin-bottom:4px}.durum p{margin:0}
+.bulgu li{margin-bottom:3px}
+.eksik span{display:inline-block;border:1px dashed #9a6b00;background:#fff6d1;padding:1px 6px;margin:0 4px 4px 0;font-size:9.5pt}
+.bos{background:#fff6d1;border:1.2px dashed #6b4a00;padding:0 5px;color:#5a3e00}
+.cizgi{display:inline-block;width:100%;height:12pt;border-bottom:1px solid #777}
+table.bilgi,table.liste,table.uzman{width:100%;border-collapse:collapse;margin:0 0 9px}
+.bilgi th,.bilgi td,.liste th,.liste td{border-bottom:1px solid #cfcfca;padding:3.5px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.bilgi th{width:38%;font-weight:500;color:#44464a;padding-left:0}.bilgi.dar th{width:27%}
+.bilgi tr,.liste tr{break-inside:avoid}.liste thead th{border-bottom:2px solid #17181a}
+.kontrol td:nth-child(n+2),.kontrol th:nth-child(n+2){width:18mm;border:1px solid #888;text-align:center}.kontrol td{height:8mm}.kontrol .son td{height:15mm}
+.uzman th{font-size:8.5pt;font-weight:500;text-align:left;border:1px solid #888;padding:2px 4px;background:#eef2fb;vertical-align:bottom}.uzman td{border:1px solid #888;height:13mm}.uzman .gen{width:36%}.uzun .gen{width:25%}.uzman .orta{width:14%}.uzun td{height:11mm}
+.teh{break-inside:avoid;margin:0 0 16px;padding-top:2px}
+.tut{break-inside:avoid}.sayfa{break-before:page;break-inside:avoid}
+.adim li{margin-bottom:3px}
+.planp{text-align:center;margin:0 0 6px;overflow-x:auto}.plan{max-width:none;break-inside:avoid;display:inline-block}
+.lejant{list-style:none;padding:0;margin:0 0 8px;columns:2;column-gap:10mm}.lejant li{break-inside:avoid;display:flex;gap:7px;align-items:baseline;margin-bottom:3px}.lejant li>:first-child{flex:none;width:18px;text-align:center}
+.no{border:1px solid #17181a;border-radius:50%;font-size:8.5pt;line-height:16px}.kare{background:#17181a;color:#fff;font-size:9pt;line-height:17px;border-radius:3px}.lb,.lc{height:0;border-top:4px solid #17181a;align-self:center}.lc{border-color:#0b7a3b}
+.iz{overflow-wrap:anywhere}
+@media screen{body{padding:14px}.govde>tfoot{display:none}}
+@media screen and (max-width:640px){body{font-size:16px}.bilgi th{width:42%}small{font-size:14px}.lejant{columns:1}.uzman{font-size:13px}.planp{text-align:left}}

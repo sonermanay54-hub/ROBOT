@@ -1,0 +1,17 @@
+{
+  "surum": "0.1", "ornek": true,
+  "cevaplar": {
+    "etk_ad": "Örnek Otel Ekipmanları Fuarı", "etk_yer": "Örnek Fuar Merkezi, Salon 2", "stand_no": "B-14", "tarih": "3 gün (örnek)",
+    "gosteri_bas": "10:00", "gosteri_bit": "18:00",
+    "firma": "Örnek Robot Ltd.", "sorumlu": "Deniz Örnek", 
+    "model": "Unitree G1", "boy": 1.27, "kilo": 35, "kol": 0.68, "bacak": 0.85, "uzanma_kaynak": "benzetim",
+    "hareket": ["dur", "yuru", "kol"], "kontrol": "kumanda", "durdur_var": "kumanda", "durdur_etki": "coker", "kilavuz": "var", "sarj": "stant", "sinir": "benzetim",
+    "gorevli_sayi": 2, "gorevli_ad": "Deniz Örnek, Ada Örnek", "gorevli_egitim": "kayitsiz", "cocuk": "evet", "temas": "hayir",
+    "koridor": ["alt", "sol"], "bariyer_tur": "sabit", "bariyer_boy": 1.1, "zemin": "Halı kaplı düz zemin"
+  },
+  "plan": {
+    "cikis": [{"x": 0, "y": 2.0, "en": 1.6}],
+    "bariyer": [[[2.95, 6.0], [2.95, 2.4], [8.0, 2.4]]],
+    "gorevli": [[2.0, 3.4]], "seyirci": [[4.6, 1.2]], "yangin": [[0.5, 4.0]], "sarj": [[2.1, 5.4]]
+  }
+}

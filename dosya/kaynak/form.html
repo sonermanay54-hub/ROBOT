@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Robot güvenlik dosyası taslağı</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>/*STIL*/</style>
+</head>
+<body>
+<header><h1>Robot güvenlik dosyası</h1><p>Çizdiğin plandan fuara vereceğin dosyanın taslağını çıkarır. Taslağı yetkili bir uzman tamamlar.</p></header>
+<main>
+  <div id="sol">
+    <section id="dosya"><h2>Planını seç</h2>
+      <p id="pdurum">Robot Sınırı uygulamasında kaydettiğin kural dosyasını seç.</p>
+      <div class="sira"><label class="dugme ana">Kural dosyası seç<input type="file" id="fkural" accept=".json,application/json"></label><button type="button" id="ornek">Örnekle dene</button></div>
+      <p id="hata" role="alert" hidden></p></section>
+    <form id="sorular" autocomplete="off" hidden></form>
+  </div>
+  <aside id="sag" hidden>
+    <section><h2>Yerleri planda göster</h2>
+      <div id="araclar" role="group" aria-label="Plana konacak işaret"></div>
+      <p id="ipucu" aria-live="polite"></p>
+      <label id="enl" hidden>Çıkışın genişliği (metre)<input id="en" inputmode="decimal"></label>
+      <button type="button" id="bitir" hidden>Bariyeri bitir</button>
+      <div id="harita"></div>
+      <div id="isaretler"></div></section>
+    <section id="durum" aria-live="polite"></section>
+    <section><h2>Taslağı al</h2>
+      <div class="sira"><button type="button" id="ac" class="ana">Taslağı aç</button><button type="button" id="ckaydet">Cevapları kaydet</button><label class="dugme">Cevapları geri yükle<input type="file" id="fcevap" accept=".json,application/json"></label><button type="button" id="temizle">Baştan başla</button></div>
+      <p class="kucuk">Bilgiler yalnız bu cihazda kalır, hiçbir yere gönderilmez.</p></section>
+  </aside>
+</main>
+<dialog id="onizle" aria-label="Taslak"><div class="sira"><button type="button" id="yazdir" class="ana">Yazdır veya PDF yap</button><button type="button" id="indir">Dosyayı indir</button><button type="button" id="kapat">Kapat</button></div><iframe id="cerceve" title="Taslak dosya"></iframe></dialog>
+<script>/*MOTOR*/</script>
+<script>/*VERI*/
+/*FORM*/</script>
+</body>
+</html>
