@@ -33,7 +33,15 @@ Bu bir taslaktır, bağımsız biri tarafından doğrulanmadı.
 - Kol veya bacak `erisim` değerinden uzağa giderse. `erisim` 0 ise uzuvlar sayılmaz.
 
 ## Konum bekçisi neyi varsayar?
-Konumun zaman damgası taze olsa da kendisi donmuş veya dönmüş olabilir. Bekçi iki şeyi karşılaştırır (kesin tanım SPEC.md):
+Konumun zaman damgası taze olsa da kendisi donmuş veya dönmüş olabilir (kesin tanım SPEC.md).
+
+**Donma adayı.** Motor hiçbir an konumun donmadığından emin olamaz. O yüzden iki olasılığı birden korur: robot göründüğü yerde,
+ya da bildirilen yer en son 5 cm değiştiğinden beri örnek robotun gittiği yerde (aday). Komut ancak ikisine göre de sınırın dışında kalıyorsa geçer.
+Eşik her kenar için ayrıdır: bir duvarın dibindeki robot o duvara daha fazla yaklaşamaz ama uzaklaşabilir, öbür duvarlar tam payla korunur.
+Sağlam robot ilerledikçe aday onunla aynı yere gelir, yani ek bir bedeli yoktur. Görülmeden gidilen yolun uzunluğu 1,20 m'yi geçerse
+(ileri geri giderken bile) robot kilitlenir; örnek robot gerçeğin aynısı olmadığından her görülmeyen metre için paya 10 cm eklenir.
+
+Ayrıca bekçi iki şeyi karşılaştırır:
 
 1. **Komut ile konum.** Aynı komutları alan örnek bir robotun yolu ile bildirilen yol arasındaki fark "kör yol"dur. Robot
    göründüğünden bu kadar uzakta olabilir; fark her sınırın payına eklenir ve 0,60 m'yi geçince robot kilitlenir.
@@ -47,5 +55,6 @@ Bedeli ve sınırları:
 - `hizlanma` robotun gerçeğinden küçük yazılırsa kör yol eksik hesaplanır. `gecikme` ve `hizlanma` fazla iyi yazılırsa
   sağlam robot boş yere kilitlenir.
 - Görünmez bir engele dayanan robot da kilitlenir. İkisi dışarıdan ayırt edilemez.
+- Aday yalnız **donan** konumu anlatır. Yavaşça başka yöne kayan yanlış konum adayı sürekli sıfırlar; onu yalnız yukarıdaki iki karşılaştırma yakalar.
 - **Görülemeyen:** baştan beri sabit kaymış konum (harita 30 cm yana kaymış), küçük yön hatası, tutarlı biçimde uydurulmuş veri.
   Bunun için ikinci bir konum kaynağı gerekir.

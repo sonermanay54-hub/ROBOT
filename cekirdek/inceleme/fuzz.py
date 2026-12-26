@@ -31,6 +31,9 @@ Hareket kipleri (hepsinde robot tam profildeki gibi fren yapar ve gecikir):
   donma     robot rastgele açıyla bir kenara veya yasak alana dosdoğru sürülür; konum yolda, ölçüm
             bloğunun rastgele bir anında donar (hız doğru, sıfır ya da son değerinde). Yalnız robotun
             profildeki kadar hızlı kalktığı durum
+  yer_donma duvar dibi, köşe, dar geçit, yasak ve izinli alan, insan yanı: konum herhangi bir anda donar
+            (yön de donabilir; hız doğru, sıfır ya da son değerinde; donan yer 5 mm titreyebilir; veri 0,2 s'ye kadar eski olabilir); düz, dönerek, dur kalk, zikzak, rastgele sürüş
+  yer_saglam  aynı sahnelerde sağlam konum: sınırdan uzağa giden robot boş yere duruyor mu?
   baglanti  geçit gerçek zamanda çalışır, "uygula" rastgele takılır; "dur" zamanında gitti mi?
 Her kipte "kilit" sayacı, konum bekçisinin kilitlediği bölüm sayısıdır.
 Diğer: geometri (shapely ile fark), girdi (tuhaf değerler, sözleşme değişmezleri)
@@ -340,6 +343,133 @@ def olagan_bolumu(arg):
     return kip, tohum, {}, say
 
 
+YERLER = ("duvar", "kose", "gecit", "yasak", "yasak_kose", "izinli", "insan", "insan_duvar", "karisik")
+
+
+def yer_kur(r):
+    """Robotu bir veya iki sınırın dibine koyan sahne: (ad, kurallar, insanlar, dur, x, y, gövde denetimi)."""
+    W, D, ad = 10.0, 8.0, r.choice(YERLER)
+    kural, insanlar, dur = [], [], 0.0
+    yakin = lambda: 0.4 + r.choice([r.uniform(0.004, 0.1), r.uniform(0.1, 0.6)])
+    x, y = r.uniform(2, 8), r.uniform(2, 6)
+    alan = lambda tur, c: kural.append({"id": f"a{len(kural)}", "tur": tur, "ad": "A", "etkin": True, "cokgen": c})
+    dik = lambda x0, y0, x1, y1: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+    if ad in ("duvar", "insan_duvar"):
+        y = yakin()
+    if ad == "kose":
+        x, y = yakin(), yakin()
+    if ad == "gecit":                                # iki yasak alan arası, robotun eninden biraz geniş
+        alan("yasak_alan", dik(2, 0.5, 8, y - yakin()))
+        alan("yasak_alan", dik(2, y + yakin(), 8, 7.5))
+        if r.random() < 0.5:                         # çıkmaz
+            alan("yasak_alan", dik(x + r.uniform(0.8, 2), y - 0.2, x + 2.2, y + 0.2))
+    if ad in ("yasak", "yasak_kose"):
+        a, b = r.uniform(0.02, 3), r.uniform(0.02, 3)
+        u = yakin()
+        alan("yasak_alan", dik(x - a, y + u, x + b, y + u + r.uniform(0.02, 2)) if ad == "yasak"
+             else [[x + u, y - a], [x + u + 1, y - a], [x + u + 1, y + u + 1], [x - b, y + u + 1], [x - b, y + u], [x + u, y + u]])
+    if ad == "izinli":
+        a = r.uniform(0.3, 1.2)
+        alan("izinli_alan", dik(x - yakin(), y - yakin(), x + r.uniform(1, 3), y + a + 0.5))
+        if r.random() < 0.5:
+            alan("izinli_alan", dik(x + 0.5, y - 1.5, 9, y + 2))
+    if ad == "karisik":
+        for _ in range(r.randint(1, 3)):
+            alan("yasak_alan", rastgele_cokgen(r, x + r.uniform(-1.5, 1.5), y + r.uniform(-1.5, 1.5), r.uniform(0.2, 1.0)))
+    if ad.startswith("insan"):
+        dur = r.uniform(0.2, 0.8)
+        kural.append({"id": "n", "tur": "insan_mesafesi", "ad": "N", "etkin": True, "dur": dur, "yavasla": dur + r.uniform(0.1, 1)})
+        for _ in range(r.randint(1, 2)):
+            a, u = r.uniform(0, 6.28), dur + 0.66 + r.choice([r.uniform(0, 0.1), r.uniform(0, 1.5)])
+            insanlar.append((x + u * math.cos(a), y + u * math.sin(a)))
+    ham = json.dumps({"surum": "0.1", "mekan": {"ad": "m", "genislik": W, "derinlik": D}, "kurallar": kural})
+    yasaklar = [Polygon(k["cokgen"]) for k in kural if k["tur"] == "yasak_alan"]
+    izin = [Polygon(k["cokgen"]) for k in kural if k["tur"] == "izinli_alan"]
+
+    def acik(iz):
+        """Yol boyunca gövdenin sınırlara en küçük uzaklığı (eksi = geçti)."""
+        n = shapely.points(np.array(iz))
+        u = {"mekan": float((np.where(shapely.contains(box(0, 0, W, D), n), 1, -1) * shapely.distance(n, box(0, 0, W, D).exterior)).min()) - 0.4}
+        if yasaklar:
+            u["yasak"] = min(float(shapely.distance(n, c).min()) for c in yasaklar) - 0.4
+        if izin:
+            c = unary_union(izin)
+            u["izinli"] = float((np.where(shapely.contains(c, n), 1, -1) * shapely.distance(n, c.boundary)).min()) - 0.4
+        for a, b in insanlar:
+            u["insan"] = min(u.get("insan", 9), float(shapely.distance(n, Point(a, b)).min()) - 0.65 - dur)
+        return u
+    return ad, ham, insanlar, x, y, acik
+
+
+def yer_donma_bolumu(arg):
+    """Sınır dibinde, köşede, geçitte, alanda, insan yanında başlayan robotun konumu herhangi bir anda donar.
+    kip yer_saglam: aynı sahneler, konum sağlam; sınırdan uzağa sürülen robot gidebiliyor mu?"""
+    kip, tohum, _ = arg
+    r, P, say = random.Random(f"yer:{tohum}"), M.RobotProfili(), Counter()
+    while True:
+        ad, ham, insanlar, x, y, acik = yer_kur(r)
+        m = M.Motor.metinden(ham, P)
+        if m.kural_ozeti is not None and min(acik([(x, y)]).values()) > 0.003:
+            break
+    robot = Robot(x, y, r.uniform(-3, 3), P, r.uniform(1.0, P.hizlanma))
+    don_an = 1e9 if kip == "yer_saglam" else r.choice([0.0, r.uniform(0, 1), r.uniform(0, 6)])
+    hiz_tur, yon_donar, don, son = r.choice(["dogru", "sifir", "son"]), r.random() < 0.7, None, None
+    surus, a0, hiz = r.choice(["duz", "duz", "don", "hop", "zikzak", "rastgele"]), r.uniform(-3.2, 3.2), r.choice([0.1, 0.3, 0.6, 1.0])
+    if kip == "yer_saglam":
+        # En açık yön: 0,8 m gidilebilen bir yön varsa oraya sür. Önce 3 s sınıra doğru yaslan.
+        uygun = [(min(acik([(x + q * math.cos(b), y + q * math.sin(b)) for q in (0.2, 0.4, 0.6, 0.8, 1.0, 1.2)]).values()), b)
+                 for b in [k * math.pi / 8 for k in range(16)]]
+        en, a0 = max(uygun)
+        if en < 0.25:
+            return kip, tohum, {}, Counter(yer_yok=1)
+        yaslan = r.random() < 0.5
+    k, titrer, eski, gecmis = (0.0, 0.0, 0.0), r.random() < 0.3, r.choice([0, 0, 0, 2, 4]), []
+    for i in range(240):
+        robot.ilerle(r.randrange(1, 11) * FIZIK_DT if i == 0 else P.dongu)
+        d = (robot.x, robot.y, robot.a, robot.vx, robot.vy, robot.w)
+        g_ = lambda s: r.gauss(0, s)
+        if kip == "yer_saglam":
+            d = (d[0] + g_(.005), d[1] + g_(.005), d[2] + g_(.005), *(v + g_(.02) for v in d[3:]))
+            a, w = a0 + (math.pi if yaslan and robot.t < 3 else 0) - d[2], 0.0
+            v = 0.0 if yaslan and 3 <= robot.t < 4 else hiz if hiz > 0.1 else 0.3
+            k = (v * math.cos(a), v * math.sin(a), w)
+            if abs(robot.t - 4) < P.dongu / 2:
+                x1, y1 = robot.x, robot.y
+        else:
+            if robot.t >= don_an:
+                don = don or son or d
+                d = (*don[:2], don[2] if yon_donar else d[2], *{"dogru": d[3:], "sifir": (0.0, 0.0, 0.0), "son": don[3:]}[hiz_tur])
+            if surus == "rastgele" and r.random() < 0.1 or surus == "zikzak" and i % 16 == 0:
+                a0 = r.uniform(-3.2, 3.2) if surus == "rastgele" else -a0
+            a = a0 - (d[2] if yon_donar else robot.a)
+            v = 0.0 if surus == "hop" and i % 14 > 6 else hiz
+            k = (v * math.cos(a), v * math.sin(a), {"don": 0.6, "rastgele": r.choice([-1, 0, 1])}.get(surus, 0.0))
+        son, dt_ = d, robot.t
+        if kip == "yer_donma":
+            if titrer and robot.t >= don_an:         # donmuş ama titreyen konum
+                d = (d[0] + g_(.005), d[1] + g_(.005), d[2] + g_(.005), *d[3:])
+            gecmis.append((robot.t, d))
+            dt_, d = gecmis[max(0, i - eski)]        # veri 0,1 veya 0,2 s eski olabilir
+        z = m.karar_ver(robot.t, M.Durum(dt_, *d, insanlar=tuple(M.Insan(p, q, 0.0) for p, q in insanlar), insan_t=robot.t),
+                        M.Komut(*map(float, k), t=robot.t, sira=i))
+        say[z.karar] += 1
+        robot.ver((z.vx, z.vy, z.wz))
+        if kip == "yer_saglam" and robot.t > (8 if yaslan else 4):
+            break
+    if kip == "yer_saglam":
+        yol = math.dist((robot.x, robot.y), (x1, y1) if yaslan else (x, y))
+        say["denenen"] += 1
+        say["kilit"] += m._konum.kilit is not None
+        if yol < 0.3:
+            say["kimildamadi " + ad] += 1
+            say["kimildamadi"] += 1
+    robot.ver((0.0, 0.0, 0.0))
+    robot.ilerle(2.0)
+    u = acik(robot.iz)
+    ihlal = {f"{ad}: {n}": -v for n, v in u.items() if v < -TOLERANS}
+    return kip, tohum, ihlal, say
+
+
 def donma_bolumu(arg):
     """Dosdoğru sınıra sürüş, donma anı serbest (döngüye de bloğa da hizalı değil)."""
     kip, tohum, _ = arg
@@ -530,10 +660,10 @@ def main():
     a.add_argument("--tohum", type=int, default=1, help="ilk tohum")
     a.add_argument("--adim", type=int, default=160, help="bölüm başına döngü")
     a.add_argument("--surec", type=int, default=3)
-    a.add_argument("--kip", default="taze", choices=HAREKET + KOSE + OLAGAN + ("geometri", "girdi", "baglanti", "donma"))
+    a.add_argument("--kip", default="taze", choices=HAREKET + KOSE + OLAGAN + ("geometri", "girdi", "baglanti", "donma", "yer_donma", "yer_saglam"))
     a.add_argument("--paket", default=str(Path(__file__).resolve().parents[1]))
     o = a.parse_args()
-    is_ = {"geometri": geometri_bolumu, "girdi": girdi_bolumu, "baglanti": baglanti_bolumu, "donma": donma_bolumu,
+    is_ = {"geometri": geometri_bolumu, "girdi": girdi_bolumu, "baglanti": baglanti_bolumu, "donma": donma_bolumu, "yer_donma": yer_donma_bolumu, "yer_saglam": yer_donma_bolumu,
            **dict.fromkeys(KOSE, kose_bolumu), **dict.fromkeys(OLAGAN, olagan_bolumu)}.get(o.kip, bolum)
     isler = [(o.kip, o.tohum + i, o.adim) for i in range(o.bolum)]
     bas, say, kotu = time.time(), Counter(), []

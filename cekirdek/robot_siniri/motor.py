@@ -21,6 +21,7 @@ from .kurallar import KuralHatasi, KuralSeti, kurallari_coz, kurallari_yukle
 
 GECIR, YAVASLAT, DUR = "gecir", "yavaslat", "dur"
 
+ADAY_PAYI = 0.1             # konum donmuşsa, görülmeyen her metre için eklenen pay (örnek robot birebir aynı değil)
 INSAN_YARICAPI = 0.25
 INSAN_HIZI_BILINMIYOR = 1.6     # m/s, hızlı yürüyüş varsayımı
 VERI_OMRU = 0.5                 # s, konum ve insan verisi
@@ -451,7 +452,8 @@ class Motor:
         p = self.profil
         yeni = (s * k.vx, s * k.vy, s * k.wz)
         olculen = (d.vx, d.vy) if math.hypot(d.vx, d.vy) > 0.03 else (0.0, 0.0)
-        kaynak = [(*olculen, d.wz if abs(d.wz) > 0.03 else 0.0), yeni, *(q[1:] for q in etkin)]
+        kaynak = [(*olculen, d.wz if abs(d.wz) > 0.03 else 0.0), self._konum.ornek_hiz,
+                  yeni, *(q[1:] for q in etkin)]
         V = max(math.hypot(q[0], q[1]) for q in kaynak)
         T = p.gecikme + p.en_uzun_dongu + yas
         merkez = (d.x, d.y)
@@ -501,12 +503,32 @@ class Motor:
         etkin = self._etkin_izinler(d.t)
         v, w = math.hypot(k.vx, k.vy), abs(k.wz)
         merkez = (d.x, d.y)
+        # İki olasılık birden korunur: robot göründüğü yerde (kör yol paya eklenir), ya da konum
+        # donmuş ve robot örnek robotun olduğu yerde.
+        ax, ay, ayon = self._konum.aday or (d.x, d.y, d.yon)
+        sapma = math.remainder(ayon - d.yon, 2 * math.pi)
+        gercek = (ax, ay) if math.hypot(ax - d.x, ay - d.y) > 0.01 or abs(sapma) > 0.01 else None
+        gc, gs = math.cos(sapma), math.sin(sapma)
         zarflar: dict[float, tuple] = {}
 
         def zarf(s):
             if s not in zarflar:
                 zarflar[s] = self._zarf(d, k, s, yas, etkin)
             return zarflar[s]
+
+        def zarf_g(s):
+            return [(ax + gc * (x - d.x) - gs * (y - d.y), ay + gs * (x - d.x) + gc * (y - d.y)) for x, y in zarf(s)[0]]
+
+        def sinira_uyan(c, ic):
+            """Çokgenin sınırına uyan en büyük s. ic: robot içinde mi kalmalı?"""
+            e = g.kenar_esikleri(merkez, c, gerek)
+            s = self._en_buyuk(lambda s: g.esiklere_uyar(zarf(s)[0], e))
+            if s is not None and gercek:
+                if g.icinde(gercek, c) != ic:
+                    return 0.0
+                e2 = g.kenar_esikleri(gercek, c, p.govde + p.pay + ADAY_PAYI * self._konum.gorulmeyen)
+                s = min(s, self._en_buyuk(lambda s: g.esiklere_uyar(zarf_g(s), e2)) or 0.0)
+            return s
 
         sonuc = []          # (s, kural id, neden)
 
@@ -581,6 +603,13 @@ class Motor:
                         return u >= simdiki - 1e-9 or u - govde >= dur + ih * (sure - yas + iyas)
 
                     ekle(self._en_buyuk(uygun), r.id, uzak)
+                    if gercek:
+                        def uygun_g(s, i=i, ih=ih, dur=dur, simdiki=math.hypot(i.x - gercek[0], i.y - gercek[1]),
+                                    govde=govde - kor + ADAY_PAYI * self._konum.gorulmeyen):
+                            u = g.bolge_nokta_uzakligi(zarf_g(s), (i.x, i.y))
+                            return u >= simdiki - 1e-9 or u - govde >= dur + ih * (zarf(s)[1] - yas + iyas)
+
+                        ekle(self._en_buyuk(uygun_g) or 0.0, r.id, uzak)
                     if aralik < yav and v > 0:
                         ekle(vref * (aralik - dur) / (yav - dur) / v, r.id, uzak)
 
@@ -596,15 +625,12 @@ class Motor:
         # Yasak alanlar
         for r in self._yasak:
             c = r.veri["cokgen"]
-            if g.kutu_uzakligi(g.kutu(zarf(1.0)[0]), g.kutu(c)) > gerek:
+            if g.kutu_uzakligi(g.kutu(zarf(1.0)[0]), g.kutu(c)) > gerek + kor:
                 continue                    # yakınında bile değil
             u0 = 0.0 if g.icinde(merkez, c) else g.bolge_sinir_uzakligi([merkez], c)
             if u0 < p.govde:
                 raise _Dur(f"Robot yasak alanda: {r.ad}. Elle kurtarın", [r.id])
-            en_az = min(gerek, u0) - 1e-9
-            ekle(self._en_buyuk(lambda s, c=c, en_az=en_az:
-                                g.bolge_sinir_uzakligi(zarf(s)[0], c) >= en_az),
-                 r.id, f"Yasak alana yaklaşıyor: {r.ad}")
+            ekle(sinira_uyan(c, False), r.id, f"Yasak alana yaklaşıyor: {r.ad}")
 
         # Mekan ve izinli alanlar
         def ic_olcek(c):
@@ -614,8 +640,7 @@ class Motor:
             u0 = g.bolge_sinir_uzakligi([merkez], c)
             if u0 < p.govde:
                 return False, None
-            en_az = min(gerek, u0) - 1e-9
-            return True, self._en_buyuk(lambda s: g.bolge_sinir_uzakligi(zarf(s)[0], c) >= en_az)
+            return True, sinira_uyan(c, True)
 
         ic, s = ic_olcek(self._mekan)
         if not ic:

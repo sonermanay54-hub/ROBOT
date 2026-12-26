@@ -135,3 +135,24 @@ def bolge_sinir_uzakligi(bolge, cokgen) -> float:
         parca_uzakligi(a, b, c, d)
         for a, b in _bolge_kenarlari(bolge) for c, d in kenarlar(cokgen)
     )
+
+
+def kenar_esikleri(merkez: Nokta, cokgen, gerek: float):
+    """Her kenar için ayrı eşik: gerek, ya da merkez o kenara zaten daha yakınsa şimdiki uzaklık.
+    Bir kenarın dibinde olmak yalnız o kenarın eşiğini düşürür, öbürlerininkini değil."""
+    return [(a, b, min(gerek, nokta_dogru_uzakligi(merkez, a, b)) - 1e-9) for a, b in kenarlar(cokgen)]
+
+
+def esiklere_uyar(bolge, esikler) -> bool:
+    """Dolu dışbükey bölge her kenara en az o kenarın eşiği kadar uzak mı?"""
+    x0, y0, x1, y1 = kutu(bolge)
+    bk = _bolge_kenarlari(bolge)
+    for c, d, esik in esikler:
+        if math.hypot(max(0.0, min(c[0], d[0]) - x1, x0 - max(c[0], d[0])),
+                      max(0.0, min(c[1], d[1]) - y1, y0 - max(c[1], d[1]))) >= esik:
+            continue                        # saran kutular bile yeterince uzak
+        if len(bolge) >= 3 and icinde(c, bolge):
+            return False
+        if min(parca_uzakligi(a, b, c, d) for a, b in bk) < esik:
+            return False
+    return True

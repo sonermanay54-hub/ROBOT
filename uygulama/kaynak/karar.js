@@ -1,5 +1,5 @@
 /* Robot Sınırı - karar motoru, tarayıcı sürümü. cekirdek/robot_siniri/{geometri,kurallar,motor,konum,kayit}.py
-   dosyalarının birebir karşılığıdır (çekirdek 0.4.0, SPEC karar hesabı v0.4). İkisi test/karsilastir.py ile aynı vakalarda ölçülür.
+   dosyalarının birebir karşılığıdır (çekirdek 0.4.1, SPEC karar hesabı v0.4.1). İkisi test/karsilastir.py ile aynı vakalarda ölçülür.
    Ekrana dokunmaz; tarayıcıda ve Node'da çalışır. Prototip: sertifikalı güvenlik ürünü değildir. */
 (function (kok) {
   "use strict";
@@ -136,7 +136,7 @@
 
   /* ---- konum bekçisi: robotun bildirilen yeri, verilen komutla ve ölçülen hızla uyuşuyor mu? (konum.py) ----
      Göremediği: sabit kaymış konum, küçük yön hatası, tutarlı biçimde yanlış veri. */
-  const BLOK = 0.5, SILME_BOY = 1, SILME_EN = 0.15, PENCERE = 1.5, DONUS_KORLUGU = 1, DONUS_KAYMASI = 0.05;
+  const BLOK = 0.5, SILME_BOY = 1, SILME_EN = 0.15, PENCERE = 1.5, OLCUM_ARASI = 0.5, DONUS_KORLUGU = 1, DONUS_KAYMASI = 0.05;
   const sar = a => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)), kis = (v, m) => Math.sign(v) * Math.max(0, Math.abs(v) - m);
 
   class KonumBekcisi {
@@ -145,6 +145,7 @@
     yenidenBasla() {
       this.fark = [0, 0]; this.farkW = 0;     // örnek robot - bildirilen yer, mekân ekseninde
       this.kayip = this.donusKaybi = 0;       // m, radyan
+      this.sayilan = this.sayilanW = 0;       // bu blokta silmeye sayılmış ilerleme
       this.blok = null; this.pencere = []; this.S = [0, 0];
     }
     /* Konum aniden değişti (yeniden yer bulma): biriken karşılaştırmaları bırak */
@@ -161,7 +162,7 @@
     }
     /* Örnek robotu t0'dan t1'e yürütür: [dx, dy, dönüş], mekân ekseninde */
     ornekRobot(t0, t1, yon) {
-      const p = this.p, iz = this.izinler, n = Math.max(1, Math.ceil(Math.min(t1 - t0, 2) / 0.025)), h = (t1 - t0) / n, c = Math.cos(yon), s = Math.sin(yon), m = p.donus_freni * h;
+      const p = this.p, iz = this.izinAn === null ? this.izinler : [...this.izinler, [this.izinAn + p.en_uzun_dongu, 0, 0, 0]] /* karar geciktiyse bekçi çoktan durdurdu */, n = Math.max(1, Math.ceil(Math.min(t1 - t0, 2) / 0.025)), h = (t1 - t0) / n, c = Math.cos(yon), s = Math.sin(yon), m = p.donus_freni * h;
       let dx = 0, dy = 0, donus = 0, j = 0;
       for (let i = 0; i < n; i++) {
         const t = t0 + (i + 0.5) * h - p.gecikme;
@@ -186,21 +187,23 @@
       const [rx, ry, rw] = this.ornekRobot(o.t, d.t, orta);
       let fx = this.fark[0] + rx - dx, fy = this.fark[1] + ry - dy, fw = this.farkW + rw - dyon;
       if (this.blok === null) this.blok = [o.t, o.x, o.y, o.yon];
-      if (d.t - this.blok[0] >= BLOK) {
-        const bx = d.x - this.blok[1], by = d.y - this.blok[2], net = Math.hypot(bx, by), netW = Math.max(0, Math.abs(sar(d.yon - this.blok[3])) - 0.05);
-        if (net > 0.05) {
-          const ux = bx / net, uy = by / net, boy = kis(fx * ux + fy * uy, SILME_BOY * (net - 0.05)), en = kis(fy * ux - fx * uy, SILME_EN * (net - 0.05));
-          fx = boy * ux - en * uy; fy = boy * uy + en * ux;
-        }
-        fw = kis(fw, SILME_BOY * netW);
-        this.blok = [d.t, d.x, d.y, d.yon];
+      // Silme ilerleme görüldüğü anda yapılır: donmadan önceki ilerleme, donduktan sonra biriken farkı silemez
+      const bx = d.x - this.blok[1], by = d.y - this.blok[2], net = Math.hypot(bx, by), netW = Math.abs(sar(d.yon - this.blok[3]));
+      const yeni = Math.max(0, net - 0.05 - this.sayilan), yeniW = Math.max(0, netW - 0.05 - this.sayilanW);
+      if (yeni > 0) {
+        this.sayilan += yeni;
+        const ux = bx / net, uy = by / net, boy = kis(fx * ux + fy * uy, SILME_BOY * yeni), en = kis(fy * ux - fx * uy, SILME_EN * yeni);
+        fx = boy * ux - en * uy; fy = boy * uy + en * ux;
       }
+      this.sayilanW += yeniW; fw = kis(fw, SILME_BOY * yeniW);
+      if (d.t - this.blok[0] >= BLOK) { this.blok = [d.t, d.x, d.y, d.yon]; this.sayilan = this.sayilanW = 0; }
       fw = kis(fw, DONUS_KAYMASI * dt);
       this.fark = [fx, fy]; this.farkW = fw; this.kayip = Math.hypot(fx, fy); this.donusKaybi = Math.abs(fw);
       if (this.kayip > this.p.kor_yol) this.kilitle("Robot komutun götüreceği yerde görünmüyor: takıldı ya da konumu yanlış");
       else if (this.donusKaybi > DONUS_KORLUGU) this.kilitle("Robot komuttaki gibi dönmüyor görünüyor: takıldı ya da yönü yanlış");
 
       // 2. ölçülen hız ile konum
+      if (dt > OLCUM_ARASI) { this.pencere = [[d.t, d.x, d.y, ...this.S]]; return; } // arada hızı görmedik, pencere baştan
       const vx = (o.vx + d.vx) / 2, vy = (o.vy + d.vy) / 2, w = this.pencere;
       this.S = [this.S[0] + (c * vx - s * vy) * dt, this.S[1] + (s * vx + c * vy) * dt];
       w.push([d.t, d.x, d.y, ...this.S]);
@@ -463,8 +466,9 @@
         ekle(enIyi, secilen.id, `İzinli alanın kenarına yaklaşıyor: ${secilen.ad}`);
       }
       if (!sonuc.length) return [1, [], "Sınır yok"];
-      sonuc.sort((a, b) => a[0] - b[0]);
-      return [sonuc[0][0], tekil(sonuc.map(r => r[1])), sonuc[0][2]];
+      const enAz = Math.min(...sonuc.map(r => r[0])), yuv = x => Math.round(x * 1e9);
+      sonuc.sort((a, b) => yuv(a[0]) - yuv(b[0])); // eşitlikte inceleme sırası kalır
+      return [enAz, tekil(sonuc.map(r => r[1])), sonuc[0][2]];
     }
     eklem(simdi, d, k) {
       const cikan = {}, kural = [], neden = [], p = this.profil;

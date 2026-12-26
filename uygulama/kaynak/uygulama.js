@@ -427,7 +427,7 @@ function adimla() {
     if (!kopuk || !donuk) donuk = { l: insanlar.map(p => ({ x: p.x, y: p.y, hiz: p.hiz })), t };
     if (komut && komut.bos) donuk = { l: [], t }; // bu denemede yalnız alan kuralı görünsün
     const o = { t, ...olcum() };
-    let s = acil ? (motor.konum.olcum(o), motor.durduruldu(t), { karar: "dur", vx: 0, vy: 0, wz: 0, kural: ["_kullanici"], neden: "Durdur düğmesine basıldı", alarm: null }) : motor.kararVer(t, { ...o, insanlar: donuk.l, insan_t: donuk.t, saat: saatTaban + t - tKur }, { ...istek, t, sira: ++sira });
+    let s = acil ? (motor.durduruldu(t), { karar: "dur", vx: 0, vy: 0, wz: 0, kural: ["_kullanici"], neden: "Durdur düğmesine basıldı", alarm: null }) : motor.kararVer(t, { ...o, insanlar: donuk.l, insan_t: donuk.t, saat: saatTaban + t - tKur }, { ...istek, t, sira: ++sira });
     if (komut || acil) { son = { ...s, istek: Math.hypot(istek.vx, istek.vy), izin: Math.hypot(s.vx, s.vy), donuyor: istek.vx === 0 && Math.abs(istek.wz) > .02 && s.karar !== "dur" }; if (!son.donuyor) kaydaYaz(istek, s, acil && !kaydaYaz.acil ? "acil_dur" : undefined); kaydaYaz.acil = acil; }
     B.ilerlet(rob, s); if (komut && !acil) calisma += B.DT;
     const i = izler[izler.length - 1]; if (i && Math.hypot(i[0] - rob.x, i[1] - rob.y) > .08) { izler.push([rob.x, rob.y]); if (izler.length > 500) izler.shift(); }

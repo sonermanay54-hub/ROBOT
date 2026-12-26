@@ -81,6 +81,10 @@ for n in range(120):    # konum bekçisi: donmuş, yönü yanlış, kaymış vey
     for i in range(200):
         if i % 40 == 0: v = (r(-1, 1.4), r(-.5, .5), r(-1, 1) if R.random() < .6 else 0.0)
         if R.random() < .02: [s._fizik() for _ in range(R.randint(1, 30))]
+        if R.random() < .012:       # durdur düğmesi: motora ölçüm gitmez, yalnız "durduruldu" bildirilir
+            for _ in range(R.randint(4, 100)):
+                m.durduruldu(s.t); ad.append(["durduruldu", s.t]); s.kuyruk.append((s.t + s.gecikme, (0, 0, 0)))
+                for _ in range(5): s._fizik()
         d = s.durum()
         if i >= bas:
             don = don or d

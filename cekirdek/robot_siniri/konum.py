@@ -1,8 +1,11 @@
 """Konum bekçisi: robotun bildirilen yeri, verilen komutla ve ölçülen hızla uyuşuyor mu?
 
 Donmuş ya da yönü yanlış bir konum, zaman damgası taze olduğu için "yeni" görünür. Motor
-ona güvenirse robotu yasak alana veya insanın üstüne sürebilir. İki denetim var:
+ona güvenirse robotu yasak alana veya insanın üstüne sürebilir. Bir varsayım, iki denetim var:
 
+  0. Donma adayı: konum donmuşsa robot nerede? Bildirilen yerin en son 5 cm değiştiği noktadan beri örnek
+     robotun gittiği yer. Motor her sınırı HEM bildirilen yere HEM bu adaya göre korur; robot bir duvarın
+     dibinde donsa da öbür duvara yürüyemez. Görülmeden gidilen yolun uzunluğu da bütçeyle sınırlı.
   1. Kör yol: izin verdiğimiz komutlara uyan örnek bir robotun olacağı yer ile bildirilen
      yer arasındaki fark (metre). Robot göründüğü yerden bu kadar uzakta olabilir. Sınır
      payına eklenir; `kor_yol` değerini aşarsa kilit. Robot gerçekten ilerledikçe fark
@@ -22,6 +25,7 @@ SILME_BOY = 1.0         # her metre gerçek ilerleme, gidiş yönündeki farkın
 SILME_EN = 0.15         # yana doğru farkın bu kadarını siler (yanlış yön yana doğru fark biriktirir)
 PENCERE = 1.5           # s
 OLCUM_ARASI = 0.5       # s, iki ölçüm bundan seyrekse (robot durdurulmuştu) aradaki hız bilinmez sayılır
+CAPA = 0.05             # m ve rad: bildirilen yer (yön) bu kadar değişince "donmamış" sayılır
 DONUS_KORLUGU = 1.0     # radyan
 DONUS_KAYMASI = 0.05    # rad/s, düz giderken bu kadar kendiliğinden sapma olağan sayılır
 
@@ -46,9 +50,22 @@ class KonumBekcisi:
         self.kayip = 0.0            # m
         self.donus_kaybi = 0.0      # rad
         self._blok = None           # (t, x, y, yön)
+        self._capa, self._capa_yon, self._aday = None, 0.0, None    # son değişen yer; donmuşsa asıl yer
+        self.gorulmeyen = 0.0       # m, bildirilen yer değişmeden komutla gidilen yolun UZUNLUĞU
         self._sayilan = self._sayilan_w = 0.0   # bu blokta silmeye sayılmış ilerleme
         self._pencere = deque()     # (t, x, y, Sx, Sy)
         self._S = (0.0, 0.0)
+
+    @property
+    def aday(self):
+        """Konum donmuşsa robotun asıl yeri (x, y, yön): bildirilen yerin en son değiştiği noktadan
+        beri örnek robotun gittiği yer. Bildirilen yer değiştikçe ona eşitlenir. Ölçüm yoksa None."""
+        return self._aday
+
+    @property
+    def ornek_hiz(self):
+        """Örnek robotun son ölçüm anındaki hızı, gövde ekseninde (vx, vy, wz)."""
+        return (*self._ref, self._ref_w)
 
     def sicradi(self, d) -> None:
         """Konum aniden değişti (yeniden yer bulma): biriken karşılaştırmaları bırak."""
@@ -67,8 +84,8 @@ class KonumBekcisi:
         while len(iz) > 1 and iz[1][0] < t - 3.0:
             iz.popleft()
 
-    def _ornek_robot(self, t0, t1, yon):
-        """Örnek robotu t0'dan t1'e yürütür. (dx, dy, dönüş) mekan ekseninde."""
+    def _ornek_robot(self, t0, t1):
+        """Örnek robotu t0'dan t1'e yürütür. (ileri, sola, dönüş) gövde ekseninde."""
         p = self.p
         dx = dy = donus = 0.0
         izinler = list(self._izinler)
@@ -89,9 +106,8 @@ class KonumBekcisi:
             self._ref = (self._ref[0] + k * ex, self._ref[1] + k * ey)
             m = p.donus_freni * h
             self._ref_w += max(-m, min(m, hw - self._ref_w))
-            c, s = math.cos(yon), math.sin(yon)
-            dx += (c * self._ref[0] - s * self._ref[1]) * h
-            dy += (s * self._ref[0] + c * self._ref[1]) * h
+            dx += self._ref[0] * h
+            dy += self._ref[1] * h
             donus += self._ref_w * h
         return dx, dy, donus
 
@@ -112,7 +128,19 @@ class KonumBekcisi:
         self._son = d
 
         # 1. kör yol
-        rx, ry, rw = self._ornek_robot(o.t, d.t, orta)
+        if self._capa is None:
+            self._capa, self._capa_yon, self._aday = (o.x, o.y), o.yon, (o.x, o.y, o.yon)
+        aday_orta = self._aday[2] + self._ref_w * dt / 2
+        gx, gy, rw = self._ornek_robot(o.t, d.t)
+        rx, ry = c * gx - s * gy, s * gx + c * gy
+        ac, as_ = math.cos(aday_orta), math.sin(aday_orta)
+        ax, ay, aw = self._aday[0] + ac * gx - as_ * gy, self._aday[1] + as_ * gx + ac * gy, self._aday[2] + rw
+        self.gorulmeyen += math.hypot(gx, gy)
+        if math.hypot(d.x - self._capa[0], d.y - self._capa[1]) > CAPA:
+            self._capa, ax, ay, self.gorulmeyen = (d.x, d.y), d.x, d.y, 0.0           # bildirilen yer gerçekten değişti
+        if abs(math.remainder(d.yon - self._capa_yon, 2 * math.pi)) > CAPA:
+            self._capa_yon = aw = d.yon
+        self._aday = (ax, ay, aw)
         fx, fy, fw = self._fark[0] + rx - dx, self._fark[1] + ry - dy, self._fark_w + rw - dyon
         if self._blok is None:
             self._blok = (o.t, o.x, o.y, o.yon)
@@ -137,7 +165,8 @@ class KonumBekcisi:
         fw = math.copysign(max(0.0, abs(fw) - DONUS_KAYMASI * dt), fw)
         self._fark, self._fark_w = (fx, fy), fw
         self.kayip, self.donus_kaybi = math.hypot(fx, fy), abs(fw)
-        if self.kayip > self.p.kor_yol:
+        if (max(self.kayip, math.hypot(ax - d.x, ay - d.y)) > self.p.kor_yol
+                or self.gorulmeyen > 2 * self.p.kor_yol):
             self._kilitle("Robot komutun götüreceği yerde görünmüyor: takıldı ya da konumu yanlış")
         elif self.donus_kaybi > DONUS_KORLUGU:
             self._kilitle("Robot komuttaki gibi dönmüyor görünüyor: takıldı ya da yönü yanlış")

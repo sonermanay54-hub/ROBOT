@@ -213,3 +213,51 @@ def test_esit_kurallarda_sira_sabit():
     s = Sanal(motor(hiz(0.4, "b"), insan(), hiz(0.4, "a")), 2, 4)
     s.insanlar = (Insan(9, 4, 0.0),)
     assert s.adim(0.8).kural == ("b", "a")          # dosyadaki sıra
+
+
+def _don_ve_sur(m, x0, y0, komut, an, n=240, hizlanma=2.0):
+    """Konum ve yön an saniyesinde donar, hız sıfır bildirilir. Robotun GERÇEK yolunu döndürür."""
+    s, don = Sanal(m, x0, y0, hizlanma=hizlanma), None
+    for i in range(n):
+        if don is None and s.t >= an:
+            don = dict(x=s.x, y=s.y, yon=s.yon, vx=0.0, vy=0.0, wz=0.0)
+        s.adim(*komut(i), durum=s.durum(**(don or {})))
+    return [(x, y) for _, x, y, _ in s.iz]
+
+
+@pytest.mark.parametrize("y0", [0.41, 0.5, 0.6, 0.9])
+@pytest.mark.parametrize("an", [0.0, 0.7, 1.3])
+@pytest.mark.parametrize("komut", [lambda i: (0.8, 0, 0), lambda i: (0.6, -0.1, 0.1), lambda i: (0.8 if i % 14 < 8 else 0.0, 0, 0)])
+def test_duvar_dibinde_donan_robot_obur_duvari_gecmez(y0, an, komut):
+    """0.4.1'de yandaki duvarın eşiği öndeki duvara da uygulanıyordu; robot 46 cm taşmıştı."""
+    yol = _don_ve_sur(motor(), 8.6, y0, komut, an)
+    assert min(min(10 - x, y) for x, y in yol) >= 0.4 - 0.005
+
+
+@pytest.mark.parametrize("kural,x0,y0", [
+    (izinli([[0, 0], [6, 0], [6, 8], [0, 8]]), 5.0, 0.45),
+    (yasak([[6, 0], [7, 0], [7, 8], [6, 8]]), 5.0, 0.45),
+    (yasak([[4, 4.5], [6, 4.5], [6, 0], [7, 0], [7, 6], [4, 6]]), 5.0, 4.05),
+])
+def test_alan_kosesinde_donma(kural, x0, y0):
+    for an in (0.0, 0.6, 1.1):
+        yol = _don_ve_sur(motor(kural), x0, y0, lambda i: (0.7, 0, 0), an)
+        assert max(x for x, _ in yol) <= 6 - 0.4 + 0.005
+
+
+def test_donmusken_ileri_geri_butcesi_biter():
+    m = motor(w=30, d=30)
+    _don_ve_sur(m, 15, 15, lambda i: (0.6 if i % 20 < 10 else -0.6, 0, 0), 0.0)
+    assert m._konum.kilit
+
+
+@pytest.mark.parametrize("x0,y0,vx,vy", [(0.42, 0.42, 0.5, 0.0), (0.42, 0.42, 0.4, 0.4), (0.42, 4, 0.5, 0.0), (5, 7.58, 0.6, 0.0)])
+@pytest.mark.parametrize("hizlanma", [0.8, 2.0])
+def test_sinir_dibindeki_saglam_robot_gidebilir(x0, y0, vx, vy, hizlanma):
+    s = Sanal(motor(), x0, y0, hizlanma=hizlanma)
+    for _ in range(60):
+        s.adim(-vx, -vy)                             # önce sınıra yaslan
+    x1, y1 = s.x, s.y
+    for _ in range(60):
+        s.adim(vx, vy)
+    assert math.dist((s.x, s.y), (x1, y1)) > 0.6

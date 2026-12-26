@@ -39,6 +39,11 @@ VAKALAR = {
     "blok ortasinda donma": ([], dict(x=7.1, bozuk=lambda i, d: dict(x=8.4, vx=0.0) if i > 36 else {}), lambda i: (0.9, 0, 0)),
     "3 s ara verip devam": ([], dict(x=2, ara=(30, 3.0)), lambda i: (0.8, 0, 0)),
     "esit sinirlar": ([hiz(0.4, "h1"), insan(), hiz(0.4, "h2")], dict(x=2, insanlar=((9, 4, 0.0),)), lambda i: (0.8, 0, 0)),
+    "kosede donma": ([], dict(x=8.3, y=7.2, bozuk=lambda i, d: dict(x=8.6, vx=0.0) if i > 14 else {}), lambda i: (0.7, 0, 0)),
+    "izinli alan kosesinde donarken donus": ([izinli([[1, 1], [6, 1], [6, 5], [1, 5]])],
+        dict(x=4.6, y=4.42, bozuk=lambda i, d: dict(x=5.0, y=4.42, yon=0.1, vx=0.0, vy=0.0, wz=0.0) if i > 16 else {}), lambda i: (0.6, 0, 0.15)),
+    "donmusken ileri geri": ([], dict(x=5, bozuk=lambda i, d: dict(x=5.0, vx=0.0)), lambda i: (0.9 if i % 20 < 10 else -0.9, 0, 0)),
+    "insan yaninda donma": ([insan()], dict(x=2, y=7.4, insanlar=((6, 4, 0.0),), bozuk=lambda i, d: dict(x=2.3, vx=0.0) if i > 12 else {}), lambda i: (0.7, -0.2, 0)),
     "genis erisim": ([yasak(KARE)], dict(x=2, erisim=0.85), lambda i: (1.0, 0, 0)),
 }
 

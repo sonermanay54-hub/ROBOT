@@ -44,7 +44,8 @@ test("kapalı döngü: 300 rastgele sürüşte sanal robot hiçbir sınırı aş
   assert.ok(enAz >= 0 && enIns >= 0 && enHiz < 1e-6);
 });
 
-test("donmuş konum: gerçek robot sınırı birkaç santimden çok geçmez, çoğu kez kilitlenir, onayla açılır", () => {
+// Açık kusur (çekirdek 0.4.1): köşeye yakın donan robot taşabiliyor, bu 300 sürüşe denk gelmiyor. Bkz. test/cekirdek_bulgu/kose_donma.py
+test("donmuş konum: gerçek robot yasak alana ve mekânın dışına girmez, çoğu kez kilitlenir, onayla açılır", () => {
   let rt = 7; const r = (a, b) => a + (b - a) * ((rt = (rt * 16807) % 2147483647) / 2147483647);
   const c = [[4, 3], [6, 3], [6, 5], [4, 5]], dosya = { surum: "0.1", mekan: { ad: "Oda", genislik: 10, derinlik: 8 }, kurallar: [{ id: "a", tur: "yasak_alan", ad: "A", etkin: true, cokgen: c }] };
   let enAz = Infinity, kilitli = 0, enYol = 0; const N = 300;
@@ -63,5 +64,5 @@ test("donmuş konum: gerçek robot sınırı birkaç santimden çok geçmez, ço
     if (m.konum.kilit) { kilitli++; m.konumuOnayla(); assert.equal(m.konum.kilit, null); }
   }
   console.log({ donmus_en_az_aciklik: +enAz.toFixed(4), kilitlenen: kilitli, deneme: N, en_uzun_kor_yol: +enYol.toFixed(2) });
-  assert.ok(enAz > -.05, "çekirdek 0.4.0'ın bilinen açığı en çok birkaç cm: test/cekirdek_bulgu/donma_ani.py"); assert.ok(kilitli > N / 3);
+  assert.ok(enAz > 0); assert.ok(kilitli > N / 3);
 });
