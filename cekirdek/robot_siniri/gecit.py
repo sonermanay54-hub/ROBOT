@@ -89,7 +89,8 @@ class Gecit:
                                  "bağlantıya zaman_asimi olarak yazın.")
         elif asim > 1.0:
             self.uyarilar.append(f"Robotun zaman aşımı {asim:g} s: program ölürse robot bu süre daha gider.")
-        if not motor.profil.ikinci_gerekli:
+        # Kameralı sarmalayıcı (robot-algilama) asıl bağlantıyı `ic` içinde tutar.
+        if not (motor.profil.ikinci_gerekli or getattr(getattr(baglanti, "ic", baglanti), "ikinci_kaynak", False)):
             self.uyarilar.append("Tek konum kaynağı yeterli sayılıyor. İkincisi gelmezse baştan kaymış ya da geç gelen konum ve "
                                  "küçük yön hatası YAKALANMAZ. İkinci kaynağı Durum.ikinci ile verin, profilde ikinci_gerekli açın.")
         if kayit is not None and getattr(kayit, "govde", 0) is None:

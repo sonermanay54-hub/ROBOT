@@ -57,7 +57,9 @@ Bağlantının `dur()` işlevi, `uygula()` takılıyken de başka bir iplikten �
 Yalnız değişimleri kullanılır, metrede 3 cm kayması olağan sayılır. **İlk yeri birinci kaynaktan alınmamalı**, elle ya da ayrı ölçülmeli; yoksa baştan
 kaymış konum görülmez. İkisi 30 cm'den ya da 20 dereceden çok ayrışırsa, veya bir kez görülen ikinci kaynak susarsa robot durur. Profilde
 `ikinci_gerekli=True` yazılırsa ikinci kaynak gelmeden robot kalkmaz. Verilmezse çekirdek tek kaynakla çalışır, bunu açılışta uyarır ve
-kayda yazar (`konum_kaynagi`). **Hazır robot bağlantılarının hiçbiri ikinci kaynağı henüz doldurmuyor**, gerçek odometriyle de denenmedi.
+kayda yazar (`konum_kaynagi`). ROS 2 bağlantısı 0.7.0'dan beri ikinci kaynağı bir
+konudan okuyabiliyor (kapalı gelir, `--ikinci`); Unitree'de dışarıdan bir işlev vermek gerekir. Kurarken iki kaynağın **gerçekten bağımsız** olduğuna
+bak: [belgeler/baglantilar.md](belgeler/baglantilar.md). Gerçek robotta ve gerçek odometriyle denenmedi.
 
 ## Robot kilitlenirse
 Robot, verilen komutun götüreceği yerde görünmüyorsa (takıldı, konum dondu, yön yanlış) ya da iki konum kaynağı ayrışıyorsa durur ve onay bekler.

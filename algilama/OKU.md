@@ -36,6 +36,17 @@ Oda, mesafe, hız ve gövde ölçüsü motordaki kurallardan her adımda okunur.
 
 Unitree G1 bu algılayıcıya insan gibi görünüyor (12 karenin 10'unda). G1 ile `robot_insansi=True` kullan: robotun beklenen yerine tam oturan tek kutu atılır. Bedeli: robotla tam aynı yerde ve boyda görünen bir insan da atılabilir. Boş oda denetimi açıkken robotun kendisi de yeni cisim sayılabiliyor; benzetimde robot 6 denemenin toplamında yalnız 1,5 m yürüdü. Kamera 2,2 m'den alçaksa bu ayıklama kapanır ve robot kendini insan sanıp durur.
 
+## İkinci algılama yolu (yalnız koddan, yalnız benzetimde denendi)
+```python
+uzak = UzaklikSensoru(duvar=("sol", "uzak"), kor_aci=(math.pi, math.radians(40)))      # robotun kapattığı yön
+uzak.ver(t, (x, y), yon, acilar, mesafeler, (10, 8))                                   # her taramada; dönmeyen ışın NaN
+bag = InsanliBaglanti(robot, kaynak, motor, ek_kameralar=[kaynak2], uzaklik=uzak)
+```
+- **Uzaklık sensörü** (2B lidar) insan tanımaz, bacak hizasındaki her cismi insan sayar. Kameranın algılayıcısı sessizce körleşse de çalışır. Kameranın "burada olabilir" dediği yerlerden yalnız boş olduğunu kanıtladıklarını çıkarır.
+- Takılan her algılayıcı çalışmak zorundadır; biri susar, donar veya örtülürse robot durur. Duvarı olmayan yöndeki örtü anlaşılmaz.
+- Göremediği: cam, ışını döndürmeyen kumaş, tarama yüksekliğinin üstünden uzanan kol. Bir ürünün sürücüsü yazılmadı, gerçek sensörle denenmedi.
+- `bag.uyari` doluysa kamera, sensörün gördüğü bir cismi insan saymıyordur (sandalye de olabilir). Robotu durdurmaz.
+
 ## Tek kamera nerede yanılır
 - **Az kayan kamera:** 8 piksellik kaymaların %70'i, 2 derecelik dönmelerin %49'u fark edilmedi. Kamerayı sağlam sabitle, dokunulduysa noktaları yeniden işaretle.
 - **Önü kapalı:** dolap, robot veya başka biri kapatırsa insan yoktur. Tezgah arkasındaki 57 kişinin 8'inin yeri 1 ile 3 m yanlış bulundu.

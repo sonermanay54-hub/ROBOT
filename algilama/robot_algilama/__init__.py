@@ -18,6 +18,7 @@ from .bos_oda import BosOda
 from .kamera import Kamera, YerBekcisi, kare_kusuru
 from .kaynak import InsanKaynagi, Sonuc
 from .takip import Takip
+from .uzaklik import UzaklikSensoru
 from .zemin import Nokta, Zemin, ZeminHatasi
 
 __version__ = "0.1.0"

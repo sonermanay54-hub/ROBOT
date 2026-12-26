@@ -102,7 +102,7 @@ class _UnitreeBaglantisi(RobotBaglantisi):
     KONUM_KONUSU = ""
 
     def __init__(self, ag_arayuzu: str, kayma: MekanKaymasi, *, hiz_ekseni: str,
-                 konum_konusu: str | None = None, insan_kaynagi=None,
+                 konum_konusu: str | None = None, insan_kaynagi=None, ikinci_kaynagi=None,
                  varis_zamanini_kabul_et=False, rpc_suresi=0.15, dds_alani=0,
                  olculen_zaman_asimi: float | None = None,
                  saat=time.monotonic):
@@ -112,6 +112,9 @@ class _UnitreeBaglantisi(RobotBaglantisi):
         hiz_ekseni: durum mesajındaki hız "dunya" (odometri) mı "govde" ekseninde mi?
         insan_kaynagi: f() -> (Insan demeti, ölçüm anı) ya da None. Mekan ekseninde ve
             aynı tek yönlü saatte. SDK insan konumu vermez, o yüzden dışarıdan gelir.
+        ikinci_kaynagi: f() -> IkinciKonum ya da None. Robotun kendi odometrisinden BAĞIMSIZ bir
+            konum (tavandaki kamera gibi), mekan ekseninde, ölçüm anı aynı tek yönlü saatte.
+            Verilirse zorunludur: gelmez ya da eskirse robot durur. Hazır kaynağı yoktur.
         varis_zamanini_kabul_et: robot damgayı boş bırakıyorsa varış anını kullan.
             O durumda gecikmiş veri taze görünür.
         olculen_zaman_asimi: program `kill -9` ile öldürülünce robotun kaç saniyede durmaya
@@ -129,6 +132,7 @@ class _UnitreeBaglantisi(RobotBaglantisi):
             raise ValueError("rpc_suresi 0,02 ile 0,2 s arasında olmalı (geçit döngüsü beklemesin)")
         self.kayma, self._hiz_ekseni, self._saat = kayma, hiz_ekseni, saat
         self._insan_kaynagi, self._varis_kabul = insan_kaynagi, varis_zamanini_kabul_et
+        self._ikinci_kaynagi, self.ikinci_kaynak = ikinci_kaynagi, ikinci_kaynagi is not None
         self._kilit = threading.Lock()
         self._esleyici = SaatEsleyici()
         self._durum: Durum | None = None
@@ -189,7 +193,9 @@ class _UnitreeBaglantisi(RobotBaglantisi):
         return Durum(t=d.t, x=d.x, y=d.y, yon=d.yon, vx=d.vx, vy=d.vy, wz=d.wz,
                      insanlar=tuple(insan[0]) if insan else None,
                      insan_t=insan[1] if insan else None,
-                     saat=datetime.now(), eklemler=eklemler, eklem_t=eklem_t)
+                     saat=datetime.now(), eklemler=eklemler, eklem_t=eklem_t,
+                     ikinci=self._ikinci_kaynagi() if self.ikinci_kaynak else None,
+                     ikinci_bekleniyor=self.ikinci_kaynak)
 
     @staticmethod
     def _kod(ne: str, kod) -> None:

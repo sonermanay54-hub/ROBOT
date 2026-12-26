@@ -166,3 +166,10 @@ def test_sirasi_karisan_ikinci_olcum_yolu_iki_kez_saymaz():
     m = motor()
     surus(m, ikinci=ikinci, n=100, x=2.0)
     assert m._ikinci.fark < 0.02 and m._ikinci.kilit is None
+
+
+def test_durum_alanlarinin_sirasi_degismez():
+    """Başka parçalar (uygulama karşılaştırması) Durum'u sırayla dolduruyor; yeni alan yalnız sona eklenir."""
+    from robot_siniri import Durum as D
+    assert list(D.__dataclass_fields__)[:15] == ["t", "x", "y", "yon", "vx", "vy", "wz", "insanlar", "insan_t", "saat",
+                                                     "eklemler", "eklem_t", "ikinci", "insan_neden", "ikinci_bekleniyor"]

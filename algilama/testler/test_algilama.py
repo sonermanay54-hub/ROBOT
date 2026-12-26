@@ -491,3 +491,108 @@ def test_bos_oda_denetimi_robotun_tabanini_insan_saymaz_ama_yandakini_sayar():
     assert karar(kaynak([taban]), robot_insansi=True)[0].karar == DUR      # robot görünmüyorsa parça kalır
     assert karar(kaynak([robot_kutusu(), yanda]), robot_insansi=True)[0].karar == DUR
     assert karar(kaynak([robot_kutusu(), ustte]), robot_insansi=True)[0].karar == DUR
+
+
+# ---- uzaklık sensörü ---------------------------------------------------------
+def tarama(cisimler=(), yer=(4.0, 4.0), oda=(8.0, 7.5), n=360, menzil=8.0):
+    """Dört duvarlı odada kusursuz tarama. cisimler: (x, y, yarıçap[, döndürmez])"""
+    a = np.arange(n) * 2 * math.pi / n
+    m = []
+    for q in a:
+        c, s = math.cos(q), math.sin(q)
+        u = min([(oda[0] - yer[0]) / c if c > 1e-9 else -yer[0] / c if c < -1e-9 else 99.0,
+                 (oda[1] - yer[1]) / s if s > 1e-9 else -yer[1] / s if s < -1e-9 else 99.0])
+        for x, y, r, *koyu in cisimler:
+            dx, dy = x - yer[0], y - yer[1]
+            b, h = dx * c + dy * s, abs(dy * c - dx * s)
+            if b > 0 and h < r and b - math.sqrt(r * r - h * h) < u:
+                u = float("nan") if koyu else b - math.sqrt(r * r - h * h)
+        m.append(u if u < menzil else float("nan"))
+    return a, np.array(m)
+
+
+def sensor(cisimler=(), t=1.0, **k):
+    from robot_algilama import UzaklikSensoru
+    s = UzaklikSensoru(KENARLAR, saat=lambda: t)
+    rn = np.random.default_rng(0)
+    for i in range(3):
+        a, m = tarama(cisimler, **k)
+        s.ver(t - 0.2 + 0.1 * i, k.get("yer", (4.0, 4.0)), 0.0, a, m + rn.normal(0, 0.01, len(m)), (8.0, 7.5))
+    return s
+
+
+def sensorlu(kisiler, cisimler, robot=(4.0, 4.0)):
+    k = kaynak(kisiler)
+    b = InsanliBaglanti(SanalRobot(*robot), k, Motor.metinden(KURAL), duvar=KENARLAR, uzaklik=sensor(cisimler, t=1.0, yer=robot))
+    b._gecmis.clear()
+    k._sonuc = k.isle(oda(), 1.0)
+    k.kamera.kusur = lambda: None
+    k.saat = lambda: 1.0
+    return b, b.durum_oku(1.0)
+
+
+def test_sensor_cismi_bulur_ve_yalniz_kaniti_olan_yeri_bos_sayar():
+    s = sensor([(5.5, 4.0, 0.08)])
+    assert s.durum()[0] is None
+    assert min(math.hypot(n.x - 5.5, n.y - 4.0) for n in s.cisimler()) < 0.15
+    bos = s.bos_mu([(4.0, 6.0), (5.5, 4.0), (7.0, 4.0)])        # açık yer, cismin yeri, cismin arkası
+    assert list(bos) == [True, False, False]
+
+
+def test_isini_dondurmeyen_cisim_bos_sayilmaz():
+    s = sensor([(5.5, 4.0, 0.15, "koyu")])
+    assert not s.bos_mu([(5.5, 4.0)])[0]
+
+
+def test_sensor_susunca_donunca_ya_da_ortulunce_bilinmiyor():
+    from robot_algilama import UzaklikSensoru
+    a, m = tarama()
+    s = UzaklikSensoru(KENARLAR, saat=lambda: 1.0)
+    assert s.durum()[0]
+    for i in range(4):
+        s.ver(0.7 + 0.1 * i, (4, 4), 0.0, a, m, (8.0, 7.5))
+    assert "donmuş" in s.durum()[0]
+    s.ver(1.0, (4, 4), 0.0, a, np.full(360, np.nan), (8.0, 7.5))
+    assert "görmüyor" in s.durum()[0]
+    yarim = m + 0.01
+    yarim[:100] = np.nan
+    s.ver(1.0, (4, 4), 0.0, a, yarim, (8.0, 7.5))
+    assert "kapalı" in s.durum()[0]
+    s = sensor()
+    s.saat = lambda: 9.0
+    assert "yeni veri" in s.durum()[0]
+
+
+def test_kor_kamera_varken_sensorun_gordugu_insan_sayilir():
+    _, d = sensorlu([], [(5.2, 4.0, 0.08)])
+    assert d.insanlar and min(math.hypot(i.x - 5.2, i.y - 4.0) for i in d.insanlar) < 0.15
+
+
+def test_kameranin_gordugu_insani_sensor_yok_sayamaz():
+    _, d = sensorlu([insan(5.0, 4.5)], [])          # sensör boş diyor, kamera şu an görüyor
+    assert any(math.hypot(i.x - 5.0, i.y - 4.5) < 0.6 for i in d.insanlar)
+
+
+def test_sensor_bozulunca_kamera_calissa_da_durur():
+    b, d = sensorlu([], [])
+    assert d.insanlar == ()
+    b.uzaklik.saat = lambda: 9.0
+    assert b.durum_oku(1.0).insanlar is None
+
+
+def test_ikinci_kamera_kopunca_bilinmiyor():
+    a, k = kaynak([]), kaynak([])
+    b = InsanliBaglanti(SanalRobot(4.0, 4.0), a, Motor.metinden(KURAL), duvar=KENARLAR, ek_kameralar=[k])
+    for q in (a, k):
+        q._sonuc, q.saat = q.isle(oda(), 1.0), lambda: 1.0
+        q.kamera.kusur = lambda: None
+    assert b.durum_oku(1.0).insanlar == ()
+    k.kamera.kusur = lambda: "Kamera koptu"
+    assert b.durum_oku(1.0).insanlar is None
+
+
+def test_robotun_kendi_yeri_olasi_insan_yeri_sayilmaz():
+    b, _ = sensorlu([], [])
+    from robot_algilama import Nokta
+    kayip = [([Nokta(4.0, 5.2, 1.3)], True, None)]          # az önce kaybolmuş, geniş daire robotu da kapsıyor
+    assert b._birlestir(1.0, [kayip], b.ic.durum_oku(1.0)) == ()

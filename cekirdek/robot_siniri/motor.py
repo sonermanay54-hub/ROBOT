@@ -110,6 +110,8 @@ class Durum:
     eklem_t: float | None = None
     ikinci: IkinciKonum | None = None    # bağımsız ikinci konum kaynağı, varsa
     insan_neden: str | None = None   # insanlar None ise nedeni, örneğin "Kamera koptu"
+    # Yeni alanlar SONA eklenir: Durum'u sırayla dolduran eski kod bozulmasın.
+    ikinci_bekleniyor: bool = False  # bağlantı ikinci kaynak kurdu: gelmeden robot kalkmaz
 
 
 @dataclass(frozen=True)
@@ -403,7 +405,7 @@ class Motor:
         """İkinci konum kaynağını işler, verisinin yaşını döndürür. Kaynak hiç yoksa 0."""
         q = d.ikinci
         if q is None:
-            if self._ikinci.var or self.profil.ikinci_gerekli:
+            if self._ikinci.var or self.profil.ikinci_gerekli or d.ikinci_bekleniyor:
                 raise _Dur("İkinci konum kaynağından veri yok")
             return 0.0
         if not isinstance(q, IkinciKonum) or not _zaman(q.t) or not _sonlu(q.x, q.y, q.yon):

@@ -18,7 +18,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 
-from ..motor import GELECEK_PAYI, Durum, Insan
+from ..motor import GELECEK_PAYI, Durum, IkinciKonum, Insan
 from .temel import RobotBaglantisi
 
 
@@ -126,7 +126,9 @@ class Ros2Baglantisi(RobotBaglantisi):
                  ham_damgali=False, cikis_damgali=False, govde_cercevesi="base_link",
                  benzetim=False, varis_zamanini_kabul_et=False,
                  dugum_adi="robot_siniri", saat=time.monotonic,
-                 olculen_zaman_asimi: float | None = None):
+                 olculen_zaman_asimi: float | None = None,
+                 ikinci_konu: str | None = None, ikinci_kayma: MekanKaymasi | None = None,
+                 ikinci_cercevesi: str | None = None, ikinci_tur="odometri"):
         """
         olculen_zaman_asimi: /cmd_vel kesilince sürücünün robotu kaç saniyede durdurmaya
             başladığı. Robotta ölçün; boşsa geçit uyarır.
@@ -135,12 +137,26 @@ class Ros2Baglantisi(RobotBaglantisi):
         ham_damgali / cikis_damgali: True ise TwistStamped, değilse Twist.
         varis_zamanini_kabul_et: damgasız Twist'te ara katman gönderim zamanı vermiyorsa varış
             anını kullan. O durumda yolda geciken komut taze görünür.
+        ikinci_konu: odom_konusu'ndan BAĞIMSIZ ikinci konum kaynağı (isteğe bağlı). Verilirse zorunlu
+            olur: gelmez, susar, 0,5 s'den eskir ya da başka çerçevede gelirse robot durur.
+            ikinci_tur "odometri" (nav_msgs/Odometry) ya da "poz" (geometry_msgs/PoseStamped);
+            ikinci_cercevesi mesajın frame_id'si; ikinci_kayma o çerçevenin mekandaki yeri,
+            birincininkinden AYRI ölçülmeli. Bağımsızlık koşulları: belgeler/baglantilar.md
         """
         if not isinstance(kayma, MekanKaymasi):
             raise ValueError("Odometriden mekana geçiş verilmedi: kayma=MekanKaymasi(x, y, yon_derece)")
+        if ikinci_konu is not None:
+            if not isinstance(ikinci_kayma, MekanKaymasi) or not ikinci_cercevesi:
+                raise ValueError("İkinci konum kaynağı için ikinci_kayma ve ikinci_cercevesi de verilmeli")
+            if ikinci_tur not in ("odometri", "poz"):
+                raise ValueError("ikinci_tur 'odometri' ya da 'poz' olmalı")
+        elif ikinci_kayma is not None or ikinci_cercevesi is not None:
+            raise ValueError("ikinci_konu verilmeden ikinci kaynak ayarı verildi")
+        self.ikinci_kaynak = ikinci_konu is not None
+        self._ikinci_kayma, self._ikinci_c = ikinci_kayma, ikinci_cercevesi
         self.zaman_asimi = olculen_zaman_asimi
         rclpy = _rclpy()
-        from geometry_msgs.msg import PoseArray, Twist, TwistStamped
+        from geometry_msgs.msg import PoseArray, PoseStamped, Twist, TwistStamped
         from nav_msgs.msg import Odometry
         from rclpy.executors import SingleThreadedExecutor
         from rclpy.parameter import Parameter
@@ -156,6 +172,7 @@ class Ros2Baglantisi(RobotBaglantisi):
         self._ros_saati = RosSaati()
         self._durum: Durum | None = None
         self._insan: tuple | None = None            # (insanlar, t)
+        self._ikinci: IkinciKonum | None = None
         self._son_damga: dict[str, float] = {}
         self._sira = 0
         self._gecit = None
@@ -188,6 +205,13 @@ class Ros2Baglantisi(RobotBaglantisi):
                                durability=DurabilityPolicy.VOLATILE)
             self._yayin = self._dugum.create_publisher(self._Cikis, cikis_konusu, cikis)
             self._dugum.create_subscription(Odometry, odom_konusu, self._odom_geldi, giris)
+            self._konum_adi, self._ikinci_adi = self._dugum.resolve_topic_name(odom_konusu), None
+            if ikinci_konu is not None:
+                self._ikinci_adi = self._dugum.resolve_topic_name(ikinci_konu)
+                if self._ikinci_adi == self._konum_adi:
+                    raise BaglantiHatasi("İki konum kaynağı aynı konu olamaz: birbirini denetleyemezler")
+                self._dugum.create_subscription(Odometry if ikinci_tur == "odometri" else PoseStamped,
+                                                ikinci_konu, self._ikinci_geldi, giris)
             if insan_konusu:
                 self._dugum.create_subscription(PoseArray, insan_konusu, self._insan_geldi, giris)
             self._dugum.create_subscription(TwistStamped if ham_damgali else Twist, ham_konu,
@@ -222,7 +246,7 @@ class Ros2Baglantisi(RobotBaglantisi):
             iyi = self._ros_saati.denetle(simdi, ros)
             if self._ros_saati.atlama != once:
                 # Eski saatle damgalanan her şey geçersiz.
-                self._durum = self._insan = None
+                self._durum = self._insan = self._ikinci = None
                 self._son_damga.clear()
         return simdi, ros, iyi
 
@@ -262,6 +286,22 @@ class Ros2Baglantisi(RobotBaglantisi):
         d = Durum(t=t, x=x, y=y, yon=self.kayma.yon(yon), vx=v.x, vy=v.y, wz=w.z)
         with self._kilit:
             self._durum = d
+
+    def _ikinci_geldi(self, m):
+        if m.header.frame_id.lstrip("/") != self._ikinci_c:
+            self.atilan[f"ikinci konum: beklenmeyen çerçeve '{m.header.frame_id[:40]}'"] += 1
+            return
+        p = m.pose.pose if hasattr(m.pose, "pose") else m.pose
+        yon = _yon(p.orientation)
+        if yon is None:
+            self.atilan["ikinci konum: yön bozuk"] += 1
+            return
+        t = self._damga("ikinci konum", _saniye(m.header.stamp))
+        if t is None:
+            return
+        q = IkinciKonum(t, *self._ikinci_kayma.nokta(p.position.x, p.position.y), self._ikinci_kayma.yon(yon))
+        with self._kilit:
+            self._ikinci = q
 
     def _insan_geldi(self, m):
         cerceve = m.header.frame_id.lstrip("/")
@@ -309,12 +349,32 @@ class Ros2Baglantisi(RobotBaglantisi):
             raise BaglantiHatasi(f"ROS 2 dinleme durdu: {self._ip_hatasi or 'iplik bitti'}")
         _, _, iyi = self._saat_duzgun()
         with self._kilit:
-            d, insan = self._durum, self._insan
+            d, insan, ikinci = self._durum, self._insan, self._ikinci
         if d is None or not iyi:
             return None
         return Durum(t=d.t, x=d.x, y=d.y, yon=d.yon, vx=d.vx, vy=d.vy, wz=d.wz,
                      insanlar=insan[0] if insan else None, insan_t=insan[1] if insan else None,
-                     saat=datetime.now())
+                     saat=datetime.now(), ikinci=ikinci, ikinci_bekleniyor=self.ikinci_kaynak)
+
+    def kaynak_uyarilari(self) -> list[str]:
+        """İki konum kaynağının bağımsız OLMADIĞINI gösteren işaretler. Yalnız doğrudan bağları ve
+        şu an keşfedilmiş düğümleri görür: boş liste "bağımsızlar" demek DEĞİLDİR."""
+        if self._ikinci_adi is None:
+            return []
+        n, u = self._dugum, []
+        adlar = lambda liste: {f"{b.node_namespace.rstrip('/')}/{b.node_name}" for b in liste}  # noqa: E731
+        ya, yb = (adlar(n.get_publishers_info_by_topic(k)) for k in (self._konum_adi, self._ikinci_adi))
+        da, db = (adlar(n.get_subscriptions_info_by_topic(k)) for k in (self._konum_adi, self._ikinci_adi))
+        if ya & yb:
+            u.append(f"İki konum kaynağını da aynı düğüm yayınlıyor ({', '.join(sorted(ya & yb))}): "
+                     "aynı hatayı yapabilirler")
+        if (ya & db) or (yb & da):
+            u.append(f"Bir konum kaynağı öbürünü dinliyor ({', '.join(sorted((ya & db) | (yb & da)))}): "
+                     "bağımsız değiller, birinin hatası öbürüne geçer")
+        if self._ikinci_kayma == self.kayma:
+            u.append("İki kaynağın başlangıç yeri aynı sayılarla verildi: o ölçü yanlışsa ikisi birden "
+                     "kayar ve bu GÖRÜLMEZ. İkisini ayrı ayrı ölçün")
+        return u
 
     def baska_yayincilar(self) -> list[str]:
         """Çıkış konusuna yazan öteki düğümler. Yalnızca keşfedilenler görünür."""
@@ -391,6 +451,12 @@ def ana(argv=None) -> int:
     a.add_argument("--cikis-damgali", action="store_true")
     a.add_argument("--zaman-asimi", type=float,
                    help="komut kesilince robotun kaç saniyede durmaya başladığı (robotta ölçülmüş)")
+    a.add_argument("--odom-cercevesi", default="odom", help="--odom mesajının frame_id'si")
+    a.add_argument("--ikinci", help="bağımsız ikinci konum konusu; verilirse gelmeden robot kalkmaz")
+    a.add_argument("--ikinci-tur", default="odometri", choices=("odometri", "poz"))
+    a.add_argument("--ikinci-cercevesi", help="ikinci konum mesajının frame_id'si")
+    a.add_argument("--ikinci-kayma", nargs=3, type=float, metavar=("X", "Y", "DERECE"),
+                   help="o çerçevenin mekandaki yeri ve yönü; --kayma'dan ayrı ölçülmüş")
     a.add_argument("--benzetim", action="store_true", help="use_sim_time")
     # "--ros-args ..." kısmını (launch dosyasının eklediği yeniden adlandırmalar) rclpy okur.
     _rclpy()
@@ -410,19 +476,25 @@ def ana(argv=None) -> int:
     b = Ros2Baglantisi(MekanKaymasi(*s.kayma), ham_konu=s.ham, cikis_konusu=s.cikis,
                        odom_konusu=s.odom, insan_konusu=s.insan, ham_damgali=s.ham_damgali,
                        cikis_damgali=s.cikis_damgali, benzetim=s.benzetim,
-                       olculen_zaman_asimi=s.zaman_asimi)
+                       olculen_zaman_asimi=s.zaman_asimi, odom_cercevesi=s.odom_cercevesi,
+                       ikinci_konu=s.ikinci, ikinci_tur=s.ikinci_tur, ikinci_cercevesi=s.ikinci_cercevesi,
+                       ikinci_kayma=MekanKaymasi(*s.ikinci_kayma) if s.ikinci_kayma else None)
     gecit = Gecit(motor, b, Kayit(s.kayit))
     b.gecide_bagla(gecit)
     for u in gecit.uyarilar:
         print("UYARI:", u, flush=True)
     gecit.baslat()
-    son_neden, hata_sayisi = None, 0
+    son_neden, hata_sayisi, denildi = None, 0, set()
     try:
         while not bitti.wait(0.2):
             k = gecit.son_karar
             if k is not None and k.neden != son_neden:
                 son_neden = k.neden
                 print(f"{k.karar}: {k.neden}", flush=True)
+            for u in [*b.kaynak_uyarilari(), *(f"Atılan mesaj: {n}" for n in tuple(b.atilan) if n.startswith("ikinci"))]:
+                if u not in denildi:
+                    denildi.add(u)
+                    print("UYARI:", u, flush=True)
             if gecit.hatalar and len(gecit.hatalar) != hata_sayisi:
                 hata_sayisi = len(gecit.hatalar)
                 print("HATA:", gecit.hatalar[-1], flush=True)

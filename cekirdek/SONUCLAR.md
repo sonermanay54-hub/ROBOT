@@ -1,6 +1,7 @@
-# Deneme sonuçları (çekirdek 0.6.1, 26 Aralık 2026)
+# Deneme sonuçları (çekirdek 0.7.0, 26 Aralık 2026)
 
-Hepsi bilgisayarda, benzetimle. Gerçek robot yok.
+Hepsi bilgisayarda, benzetimle. Gerçek robot yok. 0.7.0 yalnız robot bağlantılarına ikinci konum kaynağı ekledi; karar hesabı 0.6.1 ile aynıdır,
+aşağıdaki zorlama sayıları 0.6.0 ve 0.6.1 ile alındı.
 
 **Düzeltme:** Donma koruması üç kez eksik çıktı, her seferinde deneme o durumu hiç üretmediği için sonuç temiz görünmüştü.
 0.3.0 yalnız konum doğruyken denenmişti. 0.4.0 dosdoğru sürüşte donunca duvarı 8000'de 10 kez (en çok 4,3 cm) geçti. 0.4.1 bir duvarın
@@ -78,7 +79,8 @@ Neden: donmayan eksendeki ilerleme gerçek görünür ve robotun nereye gittiği
 - **Çoğu zaman yakalanan, bazen geçen:** tek eksen donması, yalnız yön donması. 5 cm titreyen donmada ayrı bir denemede 400'de 2 aşma (2 cm) kaldı.
 - **İkinci kaynak isteyen:** geç gelen, eksik gösteren, akan, kaymış konum, yanlış yön ve yukarıdaki iki yarım donma.
 - **Hiçbirinin yakalamadığı:** iki kaynağın paylaştığı hata, örneğin odometrinin başlangıç yerini bozuk konumdan alması. 30 cm'nin altındaki kayma da tam kapanmıyor.
-- İkinci kaynak yalnız benzetimde denendi. Hazır robot bağlantılarının hiçbiri onu henüz doldurmuyor; odometrisi daha çok kayan ya da
+- İkinci kaynak yalnız benzetimde denendi. ROS 2 bağlantısı 0.7.0'dan beri onu okuyabiliyor, gerçek ROS 2 ile ama sahte
+  robotla sınandı; odometrisi daha çok kayan ya da
   ayağı kayan robotta sonuç değişir.
 
 Sıradan sürüşte (200'er bölüm) bozulma 200'de 200 yakalandı. Yakalanana kadar robot, donan konumda ortalama 37 cm (en çok 78 cm),
@@ -135,8 +137,8 @@ Uzaklık, robotun kol ve bacak dahil parça köşelerinden ölçülür.
 Dört sahne de önceden yazılmış, kolay sahnelerdir; asıl zorlama yukarıdaki tablolardır.
 
 ## Testler
-Çekirdek 476 test geçiyor (Python 3.11 ve 3.13'te; 0.6.0 3.11'de iki ortak vakada saniyede 1 mm'den az sapıyordu), 5'i gerçek ROS 2 veya Unitree paketi kurulu olmadığı için atlanıyor. O paketlerle ayrıca: gerçek ROS 2 Jazzy ile 11 test,
-gerçek Unitree SDK 1.0.2 ve sahte robotla 31 test geçti.
+Çekirdek 485 test geçiyor (Python 3.11 ve 3.13'te; 0.6.0 3.11'de iki ortak vakada saniyede 1 mm'den az sapıyordu), 5'i gerçek ROS 2 veya Unitree paketi kurulu olmadığı için atlanıyor. O paketlerle ayrıca: gerçek ROS 2 Jazzy ile 23 test,
+gerçek Unitree SDK 1.0.2 ve sahte robotla 39 test geçti.
 
 ## Denenmeyenler
 - İkinci konum kaynağı gerçek odometriyle

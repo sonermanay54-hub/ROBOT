@@ -14,12 +14,13 @@ import subprocess
 import sys
 import time
 import types
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from ortak import KOK, OMUZ, dosya, eklem, hiz, insan
-from robot_siniri import Gecit, Insan, Motor, RobotProfili
+from robot_siniri import Gecit, IkinciKonum, Insan, Motor, RobotProfili
 from robot_siniri.baglanti import ros2, unitree
 from robot_siniri.baglanti.ros2 import BaglantiHatasi, MekanKaymasi, RosSaati
 from robot_siniri.baglanti.unitree import (G1_EKLEMLER, SaatEsleyici, UnitreeG1, UnitreeGo2,
@@ -385,6 +386,70 @@ def test_gecitten_g1(sdk):
     SahteIstemci.son.kod = 3102
     adim(3, vx=.1)
     assert any("DUR GÖNDERİLEMEDİ" in h for h in g.hatalar)
+
+
+def _ikinci_surus(s, b, **profil):
+    """Robot 0,3 m/s düz gider; adim(i) bir karar döndürür."""
+    g = Gecit(Motor.metinden(dosya(), RobotProfili(**profil)), b, saat=s)
+    konum = SahteKanal.aboneler["rt/odommodestate"]
+
+    def adim(i):
+        s.t = 100 + i * .05
+        konum(konum_mesaji(9 + i * .05))
+        g.komut_ver(sira=i, vx=.1)
+        return g.adim()
+    return g, adim
+
+
+def test_unitree_ikinci_kaynak(sdk):
+    s, q = Saat(), {}
+    b = g1(s, ikinci_kaynagi=lambda: q.get("v"))
+    g, adim = _ikinci_surus(s, b)
+    assert not any("Tek konum" in u for u in g.uyarilar)
+    k = adim(1)                                       # hiç gelmedi: tek kaynağa düşmez, durur
+    assert k.karar == "dur" and "İkinci konum" in k.neden
+    d = b.durum_oku(s.t)
+    q["v"] = IkinciKonum(s.t + .05, d.x, d.y, d.yon)
+    assert adim(2).karar == "gecir"
+    for i in range(3, 16):                            # sustu
+        k = adim(i)
+    assert k.karar == "dur" and "eski" in k.neden
+    q["v"] = IkinciKonum(s.t + .05, d.x + .5, d.y, d.yon)    # başka yerde
+    k = adim(16)
+    assert k.karar == "dur" and "tutmuyor" in k.neden
+
+
+def test_ikinci_kaynak_kamera_sarmalayicisindan_gecer(sdk):
+    """robot-algilama bağlantıyı sarar: ikinci kaynak gelmediyse yine tek kaynağa düşülmemeli."""
+    class Sarma:
+        zaman_asimi = .1
+
+        def __init__(self, ic): self.ic = ic
+        def durum_oku(self, t): return replace(self.ic.durum_oku(t), insanlar=(), insan_t=t)
+        def __getattr__(self, ad): return getattr(self.ic, ad)
+    s = Saat()
+    b = Sarma(g1(s, ikinci_kaynagi=lambda: None))
+    b.ikinci_kaynak = False                           # gerçek sarmalayıcıda da temel sınıftan böyle gelir
+    g, adim = _ikinci_surus(s, b)
+    assert not any("Tek konum" in u for u in g.uyarilar)
+    k = adim(1)
+    assert k.karar == "dur" and "İkinci konum" in k.neden
+
+
+def test_ikinci_kaynak_verilmezse_eskisi_gibi(sdk):
+    s = Saat()
+    b = g1(s)
+    g, adim = _ikinci_surus(s, b)
+    assert adim(1).karar == "gecir" and b.durum_oku(s.t).ikinci is None and not b.ikinci_kaynak
+    assert any("Tek konum" in u for u in g.uyarilar)
+
+
+@pytest.mark.parametrize("ek", [dict(ikinci_konu="/a"), dict(ikinci_konu="/a", ikinci_kayma=KAYMA),
+                                dict(ikinci_konu="/a", ikinci_cercevesi="map"), dict(ikinci_kayma=KAYMA),
+                                dict(ikinci_konu="/a", ikinci_kayma=KAYMA, ikinci_cercevesi="map", ikinci_tur="x")])
+def test_ros_ikinci_kaynak_eksik_ayar(ek):
+    with pytest.raises(ValueError):                   # rclpy'den önce denetlenir
+        ros2.Ros2Baglantisi(KAYMA, **ek)
 
 
 # ---- 2: taklit gerçeğe uyuyor mu? ---------------------------------------------------

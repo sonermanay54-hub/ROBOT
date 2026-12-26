@@ -10,6 +10,9 @@ class RobotBaglantisi(ABC):
     # Robot, komut kesilince kaç saniyede kendi kendine durmaya başlıyor? Yalnız robotta
     # ÖLÇÜLDÜYSE yazılır; None = bilinmiyor, geçit açılırken uyarır.
     zaman_asimi: float | None = None
+    # True: bu bağlantı Durum.ikinci de dolduracak. durum_oku o zaman ikinci_bekleniyor=True verir:
+    # ikinci kaynak hiç gelmezse, susarsa ya da eskirse robot durur, sessizce tek kaynağa DÜŞMEZ.
+    ikinci_kaynak: bool = False
 
     @abstractmethod
     def durum_oku(self, simdi: float) -> Durum | None:

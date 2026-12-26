@@ -4,4 +4,4 @@ from .kayit import Kayit, dogrula
 from .kurallar import KuralHatasi, KuralSeti, kurallari_coz, kurallari_yukle
 from .motor import DUR, GECIR, YAVASLAT, Durum, IkinciKonum, Insan, Karar, Komut, Motor, RobotProfili
 
-__version__ = "0.6.1"
+__version__ = "0.7.0"

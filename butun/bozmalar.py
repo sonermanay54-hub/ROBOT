@@ -23,6 +23,32 @@ def kor():
         if t >= T0 and not hasattr(y, "_kor"): y._kor = 1; a = y.algilayici; y.algilayici = type("Kor", (), {"bul": staticmethod(lambda kare: [])})
         return k
     return f
+def kor_hepsi():
+    """Bütün kameralar aynı anda körleşir: aynı algılayıcı programın ortak hatası."""
+    def f(t, k, r, y, g):
+        if t >= T0 and not hasattr(y, "_kor"):
+            y._kor = 1
+            for q in y.hepsi: q.algilayici = type("Kor", (), {"bul": staticmethod(lambda kare: [])})
+        return k
+    return f
+def _lidar(ariza, kamera=kor_hepsi):
+    """Kameralar kör + lidar arızalı: çift arıza."""
+    def yap():
+        h = kamera()
+        def f(t, k, r, y, g):
+            if t >= T0: r.lidar_ariza = ariza
+            return h(t, k, r, y, g)
+        return f
+    return yap
+kor_lidar_ortuldu = _lidar(lambda t, s: (s[0], np.full_like(s[1], np.nan)))
+def kor_lidar_donuk():
+    h = {}
+    return _lidar(lambda t, s: (s[0], h.setdefault("m", s[1])))()
+def kor_lidar_yarim():
+    """Sensörün sol yarısı (önden arkaya 180 derece) sessizce örtülür: ışın dönmez."""
+    def f(t, s): m = s[1].copy(); m[:180] = np.nan; return s[0], m
+    return _lidar(f)()
+kor_lidar_ortuldu.__name__ = "kor_lidar_ortuldu"
 def cokme():
     """Algılayıcı her karede hata fırlatıyor."""
     def f(t, k, r, y, g):
@@ -58,3 +84,4 @@ def konum_bayat():
         return k
     return f
 HEPSI = {f.__name__: f for f in (koptu, donuk, ortuldu, kaydi, kor, cokme, disk, kural, konum_donuk, konum_bayat)}
+EK = {f.__name__: f for f in (kor_hepsi, kor_lidar_ortuldu, kor_lidar_donuk, kor_lidar_yarim)}

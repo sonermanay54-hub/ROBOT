@@ -35,9 +35,42 @@ Program ölürse, bilgisayar kapanırsa ya da ağ koparsa bu katman robotu **dur
 mekanda kaç derece. Robotu bilinen bir noktaya, bilinen yöne koyup başlatarak ölçün.
 
 **Sınır:** kayma sabittir. Odometri yürüdükçe hata biriktirir; yasak alanlar da o kadar kayar ve
-yazılım yavaş biriken kaymayı anlayamaz (donmuş ya da açıkça yanlış yönlü konumu anlar, robotu kilitler). Haritaya göre konum (AMCL, `map -> odom` tf dönüşümü) **desteklenmiyor**.
+yazılım yavaş biriken kaymayı anlayamaz (donmuş ya da açıkça yanlış yönlü konumu anlar, robotu kilitler). Haritaya göre konum (AMCL, `map -> odom` tf dönüşümü) doğrudan **desteklenmiyor**; konumu ve hızı
+`nav_msgs/Odometry` olarak yayınlayan bir düğüm `--odom` ve `--odom-cercevesi` ile verilebilir.
 Uzun çalışmada düzenli olarak bilinen noktaya dönüp yeniden başlatmak ya da dışarıdan konum
 ölçmek gerekir. Odometri sıfırlanırsa (robot yeniden başlarsa) kayma da yeniden ölçülmelidir.
+
+## İkinci konum kaynağı (0.7.0, isteğe bağlı, kapalı gelir)
+
+Tek kaynak baştan kaymış, geç gelen ya da yavaşça akan konumu belli etmeyebilir. İkinci, **bağımsız** bir kaynak verilirse çekirdek ikisini
+karşılaştırır, 30 cm ya da 20 derece ayrışınca robotu durdurup onay ister. ROS 2'de:
+
+    python -m robot_siniri.baglanti.ros2 --kurallar kurallar.json \
+      --odom /tavan_konumu --odom-cercevesi harita --kayma 0 0 0 \
+      --ikinci /odom --ikinci-cercevesi odom --ikinci-kayma 1.0 2.0 90
+
+- **Hangisi birinci olmalı?** Uzun yolda kaymayan (tavandaki kamera, haritaya göre konum). İkinci, zamanla birinciye uydurulur; o yüzden teker ya da
+  bacak odometrisi ikinci olmalı. Ters konursa odometrinin yavaş kayması (metrede 3 cm'ye kadar) görülmez. Birinci kaynak hız da taşımalı
+  (`nav_msgs/Odometry`); ikincisi `--ikinci-tur poz` ile hızsız `geometry_msgs/PoseStamped` olabilir.
+- İkinci kaynak istenmişse **zorunludur**: hiç gelmezse, susarsa, 0,5 s'den eskirse, başka çerçeveyle gelirse robot durur. Sessizce tek kaynağa düşmez.
+  Saniyede en az birkaç mesaj, robot dururken de gelmeli. Yalnız robot kımıldayınca yayınlanan konum burada işe yaramaz.
+- Yeniden sıfırlanan odometri iki konumu ayrıştırır: robot kilitlenir, yerine bakıp onaylamak gerekir.
+
+**İki kaynak gerçekten bağımsız mı?** Değilse ikisi birlikte yanılır ve **hiçbir şey görülmez**. Şunlar bağımsız DEĞİLDİR:
+- **Ortak başlangıç yeri.** İki kayma aynı ölçüden yazıldıysa ya da ikinci kaynak ilk yerini birinciden aldıysa, o ölçünün yanlışı ikisine de geçer.
+  `--kayma` ile `--ikinci-kayma` ayrı ayrı ölçülmeli.
+- **Biri öbürünü besliyor.** AMCL gibi haritaya göre konum bulan düğümler hareketi odometriden okur (ayarlarında odometri çerçevesi ve odometri
+  gürültüsü var); odometriyi içine katan bir süzgecin (EKF) çıktısı da öyledir. Aynı tekerin konumunu iki adla vermek denetim değildir.
+- **Aynı sensör.** İkisi de aynı kameraya, aynı lidara ya da aynı IMU'ya dayanıyorsa o sensörün hatası ortaktır.
+
+Düğüm kolay olanları söyler ve çalışırken uyarı yazar: iki konuyu aynı düğüm yayınlıyorsa, birinin yayıncısı doğrudan öbürünü dinliyorsa, iki
+kayma aynı sayıysa. Yalnız doğrudan bağları görür (tf ya da ara düğüm üzerinden olanı görmez); **uyarı çıkmaması bağımsız oldukları anlamına gelmez.**
+
+Denemesi: robotun yolunu ve hızını %40 gösteren konumla duvara sürülen robot, gerçek ROS 2 üstünde tek kaynakla 3,5 m, iki kaynakla 1,1 m gidip durdu
+(birer deneme).
+
+Unitree'de: `UnitreeG1(..., ikinci_kaynagi=islev)`; işlev `IkinciKonum` ya da `None` döndürür (mekan ekseni, aynı tek yönlü saat). Unitree'nin okuduğumuz
+belgelerinde birbirinden bağımsız iki konum görmedik, o yüzden hazır kaynak **yok**; tavandaki kamera gibi dışarıdan bir ölçüm gerekir.
 
 ---
 
@@ -124,12 +157,12 @@ robotunuzunkini bulun ve havada deneyin; zaman aşımı yoksa bu katmanı kullan
 
 ### Ne sınandı
 
-25 Aralık 2026. RoboStack (conda-forge + robostack-jazzy) ile gerçek ROS 2 Jazzy: rclpy 7.1.12,
+25 ve 26 Aralık 2026. RoboStack (conda-forge + robostack-jazzy) ile gerçek ROS 2 Jazzy: rclpy 7.1.12,
 Python 3.12.16, Linux x86_64, yalnız localhost. Hem `rmw_fastrtps_cpp` hem `rmw_cyclonedds_cpp` ile
-`testler/ros2_gercek_test.py`: **11 passed** (yaklaşık 14 s).
+`testler/ros2_gercek_test.py`: **23 passed** (yaklaşık 40 s).
 
 Kapsam: sınırlı komut, damgalı giriş/çıkış, geciken komut ve odometri, yanlış çerçeve, insan mesafesi,
-ikinci yayıncı, benzetim saatinin başa sarması ve durması, ayrı süreçte SIGTERM ve SIGKILL.
+ikinci yayıncı, ikinci konum kaynağı (susma, gecikme, başka çerçeve, sıfırlanma, bağımlı kaynak uyarısı), benzetim saatinin başa sarması ve durması, ayrı süreçte SIGTERM ve SIGKILL.
 Sınanmadı: iki ayrı bilgisayar, kablosuz ağ, gerçek sürücü, Nav2, Windows.
 
     micromamba create -n ros -c robostack-jazzy -c conda-forge python=3.12 ros-jazzy-rclpy \

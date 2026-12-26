@@ -1,5 +1,7 @@
-# Robot Sınırı: ortak sözleşme (v0.6.1)
+# Robot Sınırı: ortak sözleşme (v0.7)
 
+v0.7 (26 Aralık): kararlar DEĞİŞMEDİ, ortak vakalar aynı, başka dildeki motorun alacağı bir şey yok. Yalnız bağlantılar: ikinci konum
+kaynağı kurulan bağlantı durum.ikinci_bekleniyor = true yollar; motor o zaman ikinci_gerekli true gibi davranır.
 v0.6.1 (26 Aralık): kararlar DEĞİŞMEDİ, ortak vakalar aynı. O ortalaması her Python sürümünde aynı çıksın diye telafili (fsum) toplanır. Tek eksenin
 ya da yalnız yönün donması tek kaynakla çoğu zaman yakalanır, her zaman değil: 4000'de 16 ve 7 aşma, en çok 25 cm.
 v0.6 (26 Aralık), yarım konum hataları ve ikinci konum kaynağı. Kural dosyası aynı, kayda iki isteğe bağlı alan eklendi. Başka dildeki
@@ -160,7 +162,7 @@ Konum bekçisi (her YENİ konum ölçümünde, t0 -> t1, dt = t1 - t0; yön = ik
 
 İkinci konum kaynağı (isteğe bağlı, durum.ikinci = {t, x, y, yon}, mekan ekseni, birinciden BAĞIMSIZ). Birinci konumun bütün denetimlerinden
 (yaş, sayı, sıçrama algısı, bekçi olcum'u) sonra, sıçrama beklemesi ve bekçi kilidinin "dur"undan ÖNCE işlenir:
-- Hiç gelmediyse ve ikinci_gerekli değilse yok sayılır. Bir kez geldiyse (ya da ikinci_gerekli ise) yokluğu dur. Sayı değilse, 0.5 s'den eskiyse, gelecekten ise dur.
+- Hiç gelmediyse ve ikinci_gerekli değilse yok sayılır. Bir kez geldiyse (ya da ikinci_gerekli veya durum.ikinci_bekleniyor ise) yokluğu dur. Sayı değilse, 0.5 s'den eskiyse, gelecekten ise dur.
 - Kestirim Q: ilk ölçümde ham ölçümün kendisi. Sonraki her YENİ (t artan) ölçümde: ham yer değişimi (Q yönü - önceki ham yön) kadar döndürülüp Q'ya
   eklenir, ham yön değişimi Q yönüne eklenir. Q'nun 1 s'lik geçmişi (t, Q) tutulur (yalnız t artınca eklenir).
 - Karşılaştırma: Q'nun geçmişinden birinci ölçümün anı d.t'deki değer (iki kayıt arası doğrusal; uçların dışında uçtaki değer).

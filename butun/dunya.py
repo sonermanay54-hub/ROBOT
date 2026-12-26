@@ -6,8 +6,8 @@ import json, math, os, sys
 from dataclasses import replace
 from pathlib import Path
 import cv2, numpy as np
-KOK = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(KOK / "algilama"), str(KOK / "cekirdek" / "demo"), str(KOK / "cekirdek")]
+KOK = Path(__file__).resolve().parents[1]; CEKIRDEK = Path(os.environ.get("CEKIRDEK", KOK / "cekirdek"))
+sys.path[:0] = [str(KOK / "algilama"), str(CEKIRDEK / "demo"), str(CEKIRDEK)]
 os.environ.setdefault("MUJOCO_GL", "egl" if sys.platform == "linux" else "glfw")
 import benzetim as B
 from benzetim import mujoco
@@ -22,7 +22,12 @@ def zemin_png():
     return cv2.imencode(".png", k)[1].tobytes()
 
 
-def dunya_kur(kurallar, kisiler, kamera, engeller=()):
+def _eksen(e, donus):
+    """xyaxes: donus 0 iken kamera +y'ye bakar, sola artı."""
+    c, s = math.cos(donus), math.sin(donus); return f"{c} {s} 0 {-s * math.sin(e)} {c * math.sin(e)} {math.cos(e)}"
+
+
+def dunya_kur(kurallar, kisiler, kamera, engeller=(), kamera2=None):
     bilgi = json.loads((INSAN_KLASORU / "bilgi.json").read_text())["kisi"]; gw, gd = kurallar.genislik, kurallar.derinlik
     g1 = (B.KLASOR / "robot" / "g1.xml").read_text("utf-8")
     g1 = g1.replace('<freejoint name="floating_base_joint"/>', f"""<joint name="taban_x" type="slide" axis="1 0 0" armature="5"/><joint name="taban_y" type="slide" axis="0 1 0" armature="5"/><joint name="taban_yon" type="hinge" axis="0 0 1" armature="2"/>
@@ -40,6 +45,7 @@ def dunya_kur(kurallar, kisiler, kamera, engeller=()):
         govde.append(f'<body name="insan{i}" mocap="true">' + "".join(f'<geom name="i{i}_{n}" type="mesh" mesh="{n}" material="{ad}_{m}" contype="0" conaffinity="0" group="{1 if f == 0 else 5}"/>' for f, m, n in bilgi[ad]["parca"]) + "</body>")
     for i, (x, y, en, boy, yuk) in enumerate(engeller): govde.append(f'<geom type="box" pos="{x} {y} {yuk / 2}" size="{en / 2} {boy / 2} {yuk / 2}" rgba=".45 .33 .22 1" contype="0" conaffinity="0"/>')
     kx, ky, kz, e = kamera; e = math.radians(e); fovy = math.degrees(2 * math.atan(math.tan(HFOV / 2) * H / W))
+    ek = "" if kamera2 is None else f'<camera name="webcam2" pos="{kamera2[0]} {kamera2[1]} {kamera2[2]}" xyaxes="{_eksen(math.radians(kamera2[3]), math.radians(kamera2[4]))}" fovy="{fovy}"/>'
     kutu = lambda x, y, z, a, b, c, r: f'<geom type="box" pos="{x} {y} {z}" size="{a} {b} {c}" rgba="{r} 1" contype="0" conaffinity="0"/>'
     xml = f"""<mujoco><include file="g1.xml"/><option timestep="{B.ADIM}"/><visual><global offwidth="1280" offheight="960"/><quality shadowsize="1024" offsamples="0"/><headlight diffuse=".35 .35 .35" ambient=".45 .45 .45" specular="0 0 0"/><map zfar="60"/></visual>
       <asset><texture type="2d" name="zemin" file="zemin.png"/><material name="zemin" texture="zemin" texrepeat="{gw / 4} {gd / 4}" specular="0"/>{"".join(varlik)}</asset>
@@ -47,7 +53,7 @@ def dunya_kur(kurallar, kisiler, kamera, engeller=()):
       <geom type="plane" size="{gw} {gd} .1" pos="{gw / 2} {gd / 2} 0" material="zemin" contype="0" conaffinity="0"/>
       {kutu(gw / 2, gd + .4, 1.5, gw, .05, 1.5, ".72 .74 .78")}{kutu(-.6, gd / 2 + 1, 1.5, .05, gd, 1.5, ".78 .75 .7")}{kutu(gw + .6, gd / 2 + 1, 1.5, .05, gd, 1.5, ".78 .75 .7")}
       {kutu(gw * .3, gd + .33, 1.7, .9, .03, .5, ".7 .15 .12")}{kutu(gw * .75, gd + .33, 1.6, .6, .03, .6, ".15 .3 .5")}
-      <camera name="webcam" pos="{kx} {ky} {kz}" xyaxes="1 0 0 0 {math.sin(e)} {math.cos(e)}" fovy="{fovy}"/>{"".join(govde)}</worldbody>
+      <camera name="webcam" pos="{kx} {ky} {kz}" xyaxes="1 0 0 0 {math.sin(e)} {math.cos(e)}" fovy="{fovy}"/>{ek}{"".join(govde)}</worldbody>
       <actuator><velocity name="taban_x" joint="taban_x" kv="4000"/><velocity name="taban_y" joint="taban_y" kv="4000"/><velocity name="taban_yon" joint="taban_yon" kv="800"/></actuator></mujoco>"""
     return mujoco.MjModel.from_xml_string(xml, dosya)
 
@@ -55,9 +61,9 @@ def dunya_kur(kurallar, kisiler, kamera, engeller=()):
 class Dunya(B.SanalRobot):
     """Çekirdeğin SanalRobot'u + dokulu insanlar + webcam. insanlar: [(model adı, x, y)]"""
 
-    def __init__(self, kurallar, x, y, yon, insanlar, kamera, engeller=(), **ek):
+    def __init__(self, kurallar, x, y, yon, insanlar, kamera, engeller=(), kamera2=None, **ek):
         self.kisiler = [a for a, *_ in insanlar]; asil = B.dunya_kur
-        B.dunya_kur = lambda k, n: dunya_kur(k, self.kisiler, kamera, engeller)
+        B.dunya_kur = lambda k, n: dunya_kur(k, self.kisiler, kamera, engeller, kamera2)
         self._faz_yol = [0.37 * i for i in range(len(insanlar))]; self._faz = [-1] * len(insanlar); self._yon = [0.0] * len(insanlar)
         try: super().__init__(kurallar, x, y, yon, insanlar=[(a, b) for _, a, b in insanlar], **ek)
         finally: B.dunya_kur = asil
@@ -98,8 +104,9 @@ class Dunya(B.SanalRobot):
         k = cv2.GaussianBlur(np.clip(k + rn.normal(0, 3, k.shape), 0, 255).astype(np.uint8), (3, 3), .7)
         return cv2.imdecode(cv2.imencode(".jpg", k, [cv2.IMWRITE_JPEG_QUALITY, 85])[1], 1)
 
-    def piksel(self, x, y, z=0.0):
-        kx, ky, kz, e = self.kam; e = math.radians(e); R = np.array([[1, 0, 0], [0, -math.sin(e), -math.cos(e)], [0, math.cos(e), -math.sin(e)]])
+    def piksel(self, x, y, z=0.0, kam=None):
+        kx, ky, kz, e, *d = kam or self.kam; e, d = math.radians(e), math.radians(d[0] if d else 0); c, s = math.cos(d), math.sin(d)
+        R = np.array([[1, 0, 0], [0, -math.sin(e), -math.cos(e)], [0, math.cos(e), -math.sin(e)]]) @ np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]])
         p = R @ (np.array([x, y, z]) - (kx, ky, kz)); f = W / 2 / math.tan(HFOV / 2); return f * p[0] / p[2] + W / 2, f * p[1] / p[2] + H / 2
 
     def kapat_ciz(self):
