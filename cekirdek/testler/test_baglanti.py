@@ -114,9 +114,12 @@ class SahteKanal:
 
 
 class SahteIstemci:
-    def __init__(self):
-        self.cagri, self.kod = [], 0
-        SahteIstemci.son = self
+    """İki istemci (hız ve dur) aynı robota bağlıdır: çağrı listesi ve hata kodu ortak."""
+    class son:
+        cagri, kod = [], 0
+
+    cagri = property(lambda self: SahteIstemci.son.cagri)
+    kod = property(lambda self: SahteIstemci.son.kod)
 
     def SetTimeout(self, timeout: float):
         self.sure = timeout
@@ -133,7 +136,7 @@ class SahteLoco(SahteIstemci):
 
 class SahteSport(SahteIstemci):
     def __init__(self, enableLease: bool = False):
-        super().__init__()
+        pass
 
     def Move(self, vx: float, vy: float, vyaw: float):
         self.cagri.append(("Move", vx, vy, vyaw))
@@ -170,6 +173,7 @@ TAKLIT = {
 
 @pytest.fixture
 def sdk(monkeypatch):
+    SahteIstemci.son.cagri, SahteIstemci.son.kod = [], 0
     for ad, icerik in TAKLIT.items():
         parcalar = ad.split(".")
         for i in range(1, len(parcalar)):

@@ -5,16 +5,20 @@
 
 Yukarı / aşağı ok: ileri / geri      Sol / sağ ok: dön      Boşluk: komutu bırak
 L: sınırı kapat / aç                 K: kolu kaldır / indir       R: baştan başla
+O: "robotun yerine baktım, doğru" (konum kilidini açar)
+
+Her sürüş, kayitlar klasörüne bir olay kaydı olarak yazılır (adı aşağıda).
 """
 from __future__ import annotations
 
 import math
 import sys
 import time
+from datetime import datetime
 
 from benzetim import KLASOR, SanalRobot, profil
 
-from robot_siniri import Gecit, KuralHatasi, Motor, kurallari_yukle
+from robot_siniri import Gecit, Kayit, KuralHatasi, Motor, kurallari_yukle
 from robot_siniri import geometri as g
 
 OMUZ = "right_shoulder_pitch_joint"
@@ -44,14 +48,15 @@ def bos_yer(k, govde=0.9):
 class Oyun:
     """Pencereden bağımsız kısım; testte penceresiz çalışır."""
 
-    def __init__(self, kurallar):
+    def __init__(self, kurallar, kayit=None):
         self.kurallar, self.acik = kurallar, True
         self.v = self.w = 0.0
         self.kol = False
         x, y = bos_yer(kurallar)
-        self.robot = SanalRobot(kurallar, x, y, insanlar=((x, min(kurallar.derinlik - 0.3, y + 2.6)),))
+        self.robot = SanalRobot(kurallar, x, y, insanlar=((x, min(kurallar.derinlik - 0.3, y + 2.6)),),
+                                 zaman_asimi=0.5)
         self.motor = Motor(kurallar, profil(self.robot))
-        self.gecit = Gecit(self.motor, self.robot, saat=lambda: self.robot.t)
+        self.gecit = Gecit(self.motor, self.robot, Kayit(kayit) if kayit else None, saat=lambda: self.robot.t)
         self.son = None
 
     def tus(self, kod):
@@ -67,7 +72,11 @@ class Oyun:
             self.v = self.w = 0.0
         elif kod == ord("L"):
             self.acik = not self.acik
+            if self.acik:
+                self.gecit.konumu_onayla()      # sınır kapalıyken robot bizsiz sürüldü
             print("SINIR AÇIK" if self.acik else "SINIR KAPALI: komut olduğu gibi gidiyor", flush=True)
+        elif kod == ord("O"):
+            self.gecit.konumu_onayla()
         elif kod == ord("K"):
             self.kol = not self.kol
 
@@ -89,6 +98,14 @@ class Oyun:
         self.robot.ilerle(self.motor.profil.dongu)
 
 
+def yeni_kayit():
+    klasor = KLASOR.parent / "kayitlar"
+    klasor.mkdir(exist_ok=True)
+    yol = klasor / f"surus-{datetime.now():%Y%m%d-%H%M%S}.jsonl"
+    print(f"Olay kaydı: {yol}", flush=True)
+    return yol
+
+
 def ana():
     import mujoco.viewer
     try:
@@ -96,7 +113,7 @@ def ana():
     except KuralHatasi as h:
         raise SystemExit(f"Kural dosyası kabul edilmedi: {h}")
     print(__doc__)
-    oyun = Oyun(kurallar)
+    oyun = Oyun(kurallar, yeni_kayit())
     if oyun.motor.kural_hatasi:
         raise SystemExit(f"Kurallar bu robota uymuyor: {oyun.motor.kural_hatasi}")
     basa = []
@@ -118,9 +135,10 @@ def ana():
                 pencere.sync()
                 sonraki = max(sonraki + oyun.motor.profil.dongu, time.monotonic() - 0.2)
                 time.sleep(max(0.0, sonraki - time.monotonic()))
+        oyun.gecit.bitir()
         if not basa:
             return
-        oyun = Oyun(kurallar)
+        oyun = Oyun(kurallar, yeni_kayit())
 
 
 if __name__ == "__main__":

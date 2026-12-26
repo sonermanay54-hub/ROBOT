@@ -40,3 +40,20 @@ def test_canli_penceresiz():
     for _ in range(200):
         o.adim()
     assert o.robot.yer[0] > 8
+
+
+def test_canli_kaydi_ve_onay(tmp_path):
+    o = canli.Oyun(video.KURALLAR, tmp_path / "s.jsonl")
+    o.tus(canli.YUKARI)
+    for _ in range(60):
+        o.adim()
+    o.tus(ord("L"))
+    for _ in range(20):
+        o.adim()
+    o.tus(ord("L"))                       # sınır yeniden açıldı: konum bekçisi boş yere kilitlenmesin
+    for _ in range(40):
+        o.adim()
+        assert "onayla" not in o.son
+    o.gecit.bitir()
+    assert video.dogrula(tmp_path / "s.jsonl")["gecerli"]
+    assert "konum_onayi" in (tmp_path / "s.jsonl").read_text(encoding="utf-8")

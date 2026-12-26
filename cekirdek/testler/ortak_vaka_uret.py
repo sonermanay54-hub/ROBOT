@@ -5,6 +5,8 @@
 Her vaka yeni bir motorla baştan sona sırayla oynatılır; motor önceki adımları hatırlar.
 """
 import json
+import math
+from dataclasses import replace
 
 from ortak import *
 
@@ -28,6 +30,12 @@ VAKALAR = {
     "kol siniri": ([eklem(-45, 90)], dict(x=5, kol=0.0), lambda i: (0, 0, 0, -170.0)),
     "sorumlu susuyor": ([dict(id="b1", tur="sorumlu_baglantisi", ad="Sorumlu", etkin=True, en_cok_sessizlik=1.0)],
                         dict(x=2, sinyal=20), lambda i: (0.4, 0, 0)),
+    "donuk konum, hiz sifir": ([yasak(KARE)], dict(x=1, bozuk=lambda i, d: dict(x=2.0, y=4.0, yon=0.0, vx=0.0, vy=0.0, wz=0.0) if i > 25 else {}),
+                               lambda i: (0.8, 0, 0)),
+    "donuk konum, hiz dogru": ([], dict(x=1, bozuk=lambda i, d: dict(x=2.0, y=4.0, yon=0.0) if i > 25 else {}), lambda i: (0.8, 0, 0)),
+    "yon 60 derece yanlis": ([], dict(x=5, bozuk=lambda i, d: dict(yon=d.yon + math.pi / 3)), lambda i: (0.6, 0, 0)),
+    "agir kalkan robot": ([yasak(KARE)], dict(x=1, hizlanma=0.8), lambda i: (0.7, 0, 0.1)),
+    "yavas komut dur sayilir": ([], dict(x=5), lambda i: (0.04, 0, 0) if i % 2 else (0.06, 0, 0)),
     "genis erisim": ([yasak(KARE)], dict(x=2, erisim=0.85), lambda i: (1.0, 0, 0)),
 }
 
@@ -39,13 +47,15 @@ def j(v):
 def uret(kurallar, b, komut, adim=60):
     p = RobotProfili(eklemler=frozenset({OMUZ}), erisim=b.get("erisim", 0.0))
     m = Motor.metinden(dosya(*kurallar), p)
-    s = Sanal(m, b["x"], b.get("y", 4.0))
+    s = Sanal(m, b["x"], b.get("y", 4.0), hizlanma=b.get("hizlanma", 2.0))
     s.saat0, kol, adimlar = b.get("saat", GUNDUZ), b.get("kol"), []
     ins = [list(i) for i in b.get("insanlar", ())]
     for i in range(adim):
         # Girdiler yuvarlanır ki dosyadan okuyan motor tam aynı sayıyı görsün.
         s.insanlar = tuple(Insan(j(x), j(y), h) for x, y, h in ins) if ins else None
         d = s.durum(**({"eklemler": {OMUZ: j(kol)}, "eklem_t": s.t} if kol is not None else {}))
+        if b.get("bozuk"):
+            d = replace(d, **b["bozuk"](i, d))
         d = Durum(j(d.t), j(d.x), j(d.y), j(d.yon), j(d.vx), j(d.vy), j(d.wz), insanlar=d.insanlar,
                   insan_t=j(d.t) if ins else None, saat=d.saat.replace(microsecond=round(d.saat.microsecond, -3) % 1000000),
                   eklemler=d.eklemler, eklem_t=j(d.t) if kol is not None else None)

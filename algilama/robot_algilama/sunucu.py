@@ -17,15 +17,17 @@ import numpy as np
 from robot_siniri import Durum, Gecit, Motor
 from robot_siniri.baglanti.temel import RobotBaglantisi
 
-from .baglanti import InsanliBaglanti
+from .baglanti import KENARLAR, InsanliBaglanti
 from .kamera import Kamera, YerBekcisi
 from .kaynak import InsanKaynagi
 from .zemin import Zemin, ZeminHatasi
 
+ATLANAN = ("eklem_siniri", "sorumlu_baglantisi", "saat")
 EKRAN = Path(__file__).with_name("ekran")
 TURLER = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
           ".css": "text/css; charset=utf-8", ".woff2": "font/woff2"}
 ORNEK = {"surum": "0.1", "mekan": {"ad": "Oda", "genislik": 4.0, "derinlik": 4.0}, "kurallar": [
+    {"id": "k2", "tur": "hiz_siniri", "ad": "Yavaş", "etkin": True, "azami_hiz": 0.3},
     {"id": "k1", "tur": "insan_mesafesi", "ad": "Uzak dur", "etkin": True, "yavasla": 1.2, "dur": 0.5}]}
 
 
@@ -57,7 +59,7 @@ class Ekran:
         self._kurulum = None
         self.kamera = kamera or Kamera(kamera_no)
         self.kaynak = InsanKaynagi(self.kamera, algilayici)
-        self.robot = None
+        self.robot, self.duvar = None, ()
         self._yukle()
         self._motor_kur()
         self.sunucu = ThreadingHTTPServer(("127.0.0.1", kapi), _istek_sinifi(self))
@@ -80,14 +82,14 @@ class Ekran:
     # ---- karar ---------------------------------------------------------------
     def _motor_kur(self, ortala=False):
         k = dict(self.kurallar)
-        k["kurallar"] = [r for r in k["kurallar"] if r.get("tur") != "eklem_siniri"]   # sanal robotun eklemi yok
+        # Deneme robotunun eklemi ve sorumlu telefonu yok; saat kuralı da akşam denemesini hep durdurur.
+        k["kurallar"] = [r for r in k["kurallar"] if r.get("tur") not in ATLANAN]
         m = k["mekan"]
-        mesafe = [r["dur"] for r in k["kurallar"] if r.get("tur") == "insan_mesafesi" and r.get("etkin")]
         x, y = (self.robot.x, self.robot.y) if self.robot and not ortala else (m["genislik"] / 2, m["derinlik"] / 2)
         self.robot = SanalRobot(min(x, m["genislik"]), min(y, m["derinlik"]))
-        self.bag = InsanliBaglanti(self.robot, self.kaynak, (m["genislik"], m["derinlik"]), max(mesafe, default=0.5),
-                                   azami_hiz=0.5)
-        self.gecit = Gecit(Motor.metinden(json.dumps(k)), self.bag)
+        motor = Motor.metinden(json.dumps(k))
+        self.bag = InsanliBaglanti(self.robot, self.kaynak, motor, duvar=self.duvar)
+        self.gecit = Gecit(motor, self.bag)
         self._sira = 0
 
     def _karar_dongusu(self):
@@ -105,6 +107,7 @@ class Ekran:
             d = json.loads(self.yol.read_text("utf-8"))
             z = Zemin(d["pikseller"], d["metreler"], d["boyut"])
             g = float(d.get("gecikme", 0.10))
+            duvar = [e for e in KENARLAR if e in d.get("duvar", ())]
             if not 0 <= g <= 0.45:
                 raise ValueError("gecikme")
         except Exception:      # noqa: BLE001 - bozuk kurulumla çalışma, yeniden kurdur
@@ -112,7 +115,7 @@ class Ekran:
             return
         if not self.dosyadan:
             self.kurallar["mekan"].update(genislik=d["mekan"][0], derinlik=d["mekan"][1])
-        self.kamera.gecikme = g
+        self.kamera.gecikme, self.duvar = g, duvar
         self._kurulum = d
         self.uyari = "Kayıtlı kurulum onayını bekliyor"
         self.onay = z           # kamera bu arada oynamış olabilir: kullanıcı onaylamadan kullanma
@@ -157,7 +160,8 @@ class Ekran:
         with self._kilit:
             if not self.dosyadan:
                 self.kurallar["mekan"].update(genislik=mekan[0], derinlik=mekan[1])
-            self._kurulum = {"pikseller": p, "metreler": m, "boyut": [w, h], "mekan": mekan,
+            self.duvar = [e for e in KENARLAR if e in d.get("duvar", ())]
+            self._kurulum = {"pikseller": p, "duvar": self.duvar, "metreler": m, "boyut": [w, h], "mekan": mekan,
                              "gecikme": self.kamera.gecikme}
             self.uyari = self.onay = None
             self.kaynak.kurulum(z, b)
@@ -265,6 +269,7 @@ class Ekran:
                                                "izli": bool(self.kaynak.bekci and self.kaynak.bekci.var)},
             "onay": None if self.onay is None else {"pikseller": (self.onay.pikseller / [self.onay.w, self.onay.h]).tolist(),
                                                     "metreler": self.onay.metreler.tolist()},
+            "duvar": list(self.duvar), "atlanan": sum(r.get("tur") in ATLANAN and bool(r.get("etkin")) for r in self.kurallar["kurallar"]),
             "bos_oda": self.kaynak.bos_oda.var, "uyari": self.uyari, "mekan": m, "mekan_kilitli": self.dosyadan,
             "kurallar": [r for r in self.kurallar["kurallar"] if r.get("etkin")], "gorunen": gor,
             "yas": None if s.t is None else time.monotonic() - s.t,

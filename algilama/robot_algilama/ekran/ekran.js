@@ -27,10 +27,11 @@ function doldur() {   // sunucudaki kurulum ya da örnek ölçüler
   const m = D.mekan, k = D.kurulum || D.onay; $("mg").value = tr(m.genislik, 1); $("md").value = tr(m.derinlik, 1); $("mg").disabled = $("md").disabled = D.mekan_kilitli;
   const g = m.genislik, d = m.derinlik, o = k ? k.metreler : [[.25 * g, .25 * d], [.75 * g, .25 * d], [.75 * g, .75 * d], [.25 * g, .75 * d]];
   ADLAR.forEach((_, i) => { $("nx" + i).value = tr(o[i][0], 2); $("ny" + i).value = tr(o[i][1], 2); }); if (k) pikseller = k.pikseller.slice(0, 4);
+  document.querySelectorAll("#duvarlar input").forEach(e => { e.checked = D.duvar.includes(e.value); });
   if (!k) { mod = "nokta"; secili = 0; } tablo();
 }
 $("kaydet").onclick = async () => {
-  try { const c = await iste("/kur", { pikseller, metreler: metreler(), mekan: [say($("mg").value), say($("md").value)] }); mod = null; D.kurulum = true; $("devami").classList.remove("kapali"); $("devami").inert = false; tablo(); sonuc("kurson", ["Kaydedildi.", ...c.uyari].join(" "), c.uyari.length ? "" : "iyi"); }
+  try { const c = await iste("/kur", { pikseller, metreler: metreler(), mekan: [say($("mg").value), say($("md").value)], duvar: [...document.querySelectorAll("#duvarlar input:checked")].map(e => e.value) }); mod = null; D.kurulum = true; $("devami").classList.remove("kapali"); $("devami").inert = false; tablo(); sonuc("kurson", ["Kaydedildi.", ...c.uyari].join(" "), c.uyari.length ? "" : "iyi"); }
   catch (h) { sonuc("kurson", h.message, "kotu"); }
 };
 $("onayla").onclick = async () => { try { await iste("/onayla"); } catch (h) { sonuc("onayson", h.message, "kotu"); } };
@@ -80,7 +81,8 @@ async function noktaKoy(p) {
 function cizKamera() {
   if (!D) return; const [g, w, h, d] = tuval(kam, D.kamera.w > 1 ? D.kamera.w / D.kamera.h : 16 / 9); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
   if (resim && !D.kamera.neden) g.drawImage(resim, 0, 0, w, h);
-  else { g.fillStyle = "#fff"; g.font = "500 18px Barlow"; g.textAlign = "center"; g.fillText(D.kamera.neden || "Görüntü bekleniyor", w / 2, h / 2); return; }
+  else { g.fillStyle = "#fff"; g.font = "500 18px Barlow"; g.textAlign = "center"; g.fillText(D.kamera.neden || "Görüntü bekleniyor", w / 2, h / 2); g.font = "500 15px Barlow"; if (D.kamera.neden) ["Kamerayı tak, Zoom ve Teams'i kapat, Windows'ta Ayarlar > Gizlilik > Kamera iznini aç.", "Birden çok kamera varsa: baslat.bat --kamera 1"].forEach((s, i) => g.fillText(s, w / 2, h / 2 + 30 + 22 * i)); $("ipucu").hidden = true; return; }
+  $("ipucu").hidden = false;
   for (const { k, ayak, tur } of D.kutular) { g.strokeStyle = tur === "bilinmeyen" ? RENK.bilinmeyen : ayak ? RENK.insan : RENK.gizli; g.lineWidth = 3; g.setLineDash(ayak ? [] : [8, 5]); g.strokeRect(k[0] * w, k[1] * h, (k[2] - k[0]) * w, (k[3] - k[1]) * h); }
   g.setLineDash([]); const n = pikseller.filter(Boolean);
   if (n.length === 4) { g.beginPath(); pikseller.forEach(p => g.lineTo(p[0] * w, p[1] * h)); g.closePath(); g.strokeStyle = "#fffc"; g.lineWidth = 1.5; g.stroke(); }
@@ -126,7 +128,7 @@ async function dongu() {
     const y = await (await fetch("/durum.json")).json(); if (tut) y.robot = D.robot; D = y; if (ilk) { ilk = false; doldur(); }
     if (!D.kamera.neden) { const c = await fetch("/kare.jpg"); if (c.ok) { const b = await createImageBitmap(await c.blob()); resim?.close?.(); resim = b; } }
     const k = D.karar; $("serit").dataset.k = k ? k.karar : ""; $("skarar").textContent = k ? `Deneme robotu: ${KARAR[k.karar]}` : "Hazırlanıyor"; $("sneden").textContent = D.uyari || (k ? k.neden : "");
-    const n = D.insanlar.length; $("kbilgi").textContent = (D.alg.gercek ? "" : "VEKİL ALGILAYICI, gerçek değil. ") + (D.biliniyor ? (n ? `${n} insan veya cisim` : "Görünen yerde kimse yok") : `İnsanların yeri bilinmiyor: ${D.neden}`) + `. Algılama ${tr(D.alg.sure * 1000, 0)} ms, ${D.alg.nerede}. Kamera gecikmesi ${tr(D.kamera.gecikme, 2)} s. Boş oda ${D.bos_oda ? "biliniyor" : "gösterilmedi"}.` + (D.alg.uyari ? ` ${D.alg.uyari}.` : "");
+    const n = D.insanlar.length; $("kbilgi").textContent = (D.alg.gercek ? "" : "VEKİL ALGILAYICI, gerçek değil. ") + (D.biliniyor ? (n ? `${n} insan veya cisim` : "Görünen yerde kimse yok") : `İnsanların yeri bilinmiyor: ${D.neden}`) + (D.atlanan ? ` (${D.atlanan} kural bu ekranda denenmiyor: saat, telefon, eklem)` : "") + `. Algılama ${tr(D.alg.sure * 1000, 0)} ms, ${D.alg.nerede}. Kamera gecikmesi ${tr(D.kamera.gecikme, 2)} s. Boş oda ${D.bos_oda ? "biliniyor" : "gösterilmedi"}.` + (D.alg.uyari ? ` ${D.alg.uyari}.` : "");
     $("onayk").hidden = !D.onay; $("devami").classList.toggle("kapali", !D.kurulum); $("devami").inert = !D.kurulum; cizKamera(); cizHarita();
   } catch { $("serit").dataset.k = "dur"; $("skarar").textContent = "Bağlantı yok"; $("sneden").textContent = "Program kapanmış görünüyor. Siyah pencereyi yeniden açın."; }
   setTimeout(dongu, document.hidden ? 1000 : 90);

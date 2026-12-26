@@ -15,7 +15,7 @@ if _iu.find_spec("robot_siniri") is None:       # çekirdek yan klasörde
 from .algilayici import AlgilayiciHatasi, Kutu, VekilAlgilayici, YoloxAlgilayici
 from .baglanti import InsanliBaglanti
 from .bos_oda import BosOda
-from .kamera import Kamera, kare_kusuru
+from .kamera import Kamera, YerBekcisi, kare_kusuru
 from .kaynak import InsanKaynagi, Sonuc
 from .takip import Takip
 from .zemin import Nokta, Zemin, ZeminHatasi

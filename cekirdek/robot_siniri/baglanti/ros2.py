@@ -125,8 +125,11 @@ class Ros2Baglantisi(RobotBaglantisi):
                  odom_cercevesi="odom", mekan_cercevesi="mekan",
                  ham_damgali=False, cikis_damgali=False, govde_cercevesi="base_link",
                  benzetim=False, varis_zamanini_kabul_et=False,
-                 dugum_adi="robot_siniri", saat=time.monotonic):
+                 dugum_adi="robot_siniri", saat=time.monotonic,
+                 olculen_zaman_asimi: float | None = None):
         """
+        olculen_zaman_asimi: /cmd_vel kesilince sürücünün robotu kaç saniyede durdurmaya
+            başladığı. Robotta ölçün; boşsa geçit uyarır.
         insan_konusu: geometry_msgs/PoseArray, her poz bir insan. Boş liste "bakıldı, kimse
             yok" demektir. frame_id mekan_cercevesi ya da odom_cercevesi olmalı.
         ham_damgali / cikis_damgali: True ise TwistStamped, değilse Twist.
@@ -135,6 +138,7 @@ class Ros2Baglantisi(RobotBaglantisi):
         """
         if not isinstance(kayma, MekanKaymasi):
             raise ValueError("Odometriden mekana geçiş verilmedi: kayma=MekanKaymasi(x, y, yon_derece)")
+        self.zaman_asimi = olculen_zaman_asimi
         rclpy = _rclpy()
         from geometry_msgs.msg import PoseArray, Twist, TwistStamped
         from nav_msgs.msg import Odometry
@@ -385,6 +389,8 @@ def ana(argv=None) -> int:
     a.add_argument("--insan", help="PoseArray konusu; verilmezse insan algılama yok sayılır")
     a.add_argument("--ham-damgali", action="store_true")
     a.add_argument("--cikis-damgali", action="store_true")
+    a.add_argument("--zaman-asimi", type=float,
+                   help="komut kesilince robotun kaç saniyede durmaya başladığı (robotta ölçülmüş)")
     a.add_argument("--benzetim", action="store_true", help="use_sim_time")
     # "--ros-args ..." kısmını (launch dosyasının eklediği yeniden adlandırmalar) rclpy okur.
     _rclpy()
@@ -403,9 +409,12 @@ def ana(argv=None) -> int:
         signal.signal(isaret, lambda *_: bitti.set())
     b = Ros2Baglantisi(MekanKaymasi(*s.kayma), ham_konu=s.ham, cikis_konusu=s.cikis,
                        odom_konusu=s.odom, insan_konusu=s.insan, ham_damgali=s.ham_damgali,
-                       cikis_damgali=s.cikis_damgali, benzetim=s.benzetim)
+                       cikis_damgali=s.cikis_damgali, benzetim=s.benzetim,
+                       olculen_zaman_asimi=s.zaman_asimi)
     gecit = Gecit(motor, b, Kayit(s.kayit))
     b.gecide_bagla(gecit)
+    for u in gecit.uyarilar:
+        print("UYARI:", u, flush=True)
     gecit.baslat()
     son_neden, hata_sayisi = None, 0
     try:

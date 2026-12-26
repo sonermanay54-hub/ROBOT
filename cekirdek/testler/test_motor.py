@@ -162,12 +162,12 @@ def test_saat_gece_yarisini_asar(an, olur):
 def test_saat_degistirilirse_kilitlenir():
     m = motor(saat("22:00", "08:00"))
     z = datetime(2026, 12, 25, 21, 0)
-    assert m.karar_ver(0, Durum(0, 5, 4, saat=z), K(0.5, sira=1)).karar == "gecir"
+    assert m.karar_ver(0, Durum(0, 5, 4, saat=z), K(0.1, sira=1)).karar == "gecir"
     z2 = datetime(2026, 12, 25, 12, 0)
     for i in range(1, 5):
         assert m.karar_ver(i, Durum(i, 5, 4, saat=z2), K(0.5, t=i, sira=i + 1)).karar == "dur"
     m.saati_onayla()
-    assert m.karar_ver(5, Durum(5, 5, 4, saat=z2), K(0.5, t=5, sira=9)).karar == "gecir"
+    assert m.karar_ver(5, Durum(5, 5, 4, saat=z2), K(0.1, t=5, sira=9)).karar == "gecir"
 
 
 def test_saat_bilinmiyorsa_durur():

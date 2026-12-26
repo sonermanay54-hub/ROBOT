@@ -34,19 +34,24 @@ Ayarlar 200 geliştirme karesinde ve iki yürüyüş dizisinde seçildi. Aşağ�
 
 Küçük kaymalar kaçıyor. Eşik bu kareler üzerinde seçildi, bağımsız sınanmadı.
 
+## Robotun kendi görüntüsünü ayıklama
+MuJoCo'da sanal G1, 3,2 ve 4 m yükseklikte iki kamera. Eşikler 340 boş + 289 insanlı karede seçildi, başka 340 boş + 287 insanlı karede sınandı:
+- Robot 108 karede insan sanıldı, 1'inde ayıklanamadı.
+- Robotun 0,55 ile 1,8 m yanında duran ve algılanan 189 insandan hiçbiri yanlışlıkla silinmedi.
+
 ## Kaçırma kuralı nasıl etkiliyor
-Yürüyen üç kişi, 0,4 m/s robot, dur mesafesi 0,7 m, toplam gecikme 0,20 s, 48 deneme x 8 s = 384 s, çekirdekteki motorla (açık oda / tezgahlı oda):
+Yürüyen üç kişi, 0,4 m/s robot, dur mesafesi 0,7 m, toplam gecikme 0,20 s, 48 deneme x 8 s = 384 s, çekirdek 0.3.0 motoruyla, hız sınırı 0,4 m/s (açık oda / tezgahlı oda):
 
 | İnsan verisi | Mesafe içindeyken hareketli süre | Robotun yolu |
 |---|---|---|
-| Gerçek konum | 4,1 / 3,9 s | 34,1 / 29,9 m |
-| Algılama, kaybolanı 3 s tut | 0,7 / 0,8 s | 12,3 / 6,4 m |
-| Algılama, tutma yok | 6,0 / 4,5 s | 24,5 / 11,2 m |
-| %30 fazladan kaçırma, 3 s tut | 2,5 / 2,1 s | 11,2 / 5,8 m |
-| %30 fazladan kaçırma, tutma yok | 52,9 / 47,4 s | 41,6 / 29,0 m |
-| %60 fazladan kaçırma, 3 s tut | 8,6 / 6,0 s | 12,4 / 6,8 m |
+| Gerçek konum | 1,9 / 1,6 s | 27,2 / 24,1 m |
+| Algılama, kaybolanı 3 s tut | 1,0 / 0,4 s | 9,3 / 4,3 m |
+| Algılama, tutma yok | 4,1 / 3,0 s | 18,8 / 7,8 m |
+| %30 fazladan kaçırma, 3 s tut | 2,2 / 1,4 s | 8,1 / 3,4 m |
+| %30 fazladan kaçırma, tutma yok | 43,5 / 39,8 s | 35,1 / 24,6 m |
+| %60 fazladan kaçırma, 3 s tut | 8,2 / 6,2 s | 9,2 / 5,0 m |
 
-- Kaybolan insanı 3 s tutmak şart. Bedeli: robot üçte biri veya daha azı kadar yol alıyor.
+- Kaybolan insanı 3 s tutmak şart. Bedeli: robot gerçek konumla gittiği yolun %34'ünü (açık oda) ve %18'ini (tezgahlı oda) alıyor.
 - 8 x 7,8 m odada tek kamera, zeminin yalnız %39'unda robotun çevresini yeterince görüyor. Kalan yerde robot durur.
 - Eklenen kaçırmalar kareler arasında bağımsız; gerçekte arka arkaya gelir ve daha kötü olabilir.
 

@@ -9,9 +9,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from robot_algilama import (AlgilayiciHatasi, BosOda, InsanKaynagi, InsanliBaglanti, Kamera, Kutu, Takip,
                             VekilAlgilayici, YoloxAlgilayici, Zemin, ZeminHatasi, kare_kusuru)
+from robot_algilama.baglanti import KENARLAR
 from robot_algilama.kamera import YerBekcisi
 from robot_algilama.sunucu import Ekran, SanalRobot, gecikme_hesapla
-from robot_siniri import DUR, GECIR, Gecit, Motor
+from robot_siniri import DUR, GECIR, Gecit, Motor, kurallari_coz
 
 W, H = 960, 540
 C, EGIM, F = np.array([4.0, -0.3, 2.3]), math.radians(24), 685.5
@@ -235,15 +236,17 @@ def test_bos_oda_bilinmeyen_cismi_gorur():
 
 # ---- çekirdekle birlikte -----------------------------------------------------------
 KURAL = json.dumps({"surum": "0.1", "mekan": {"ad": "Oda", "genislik": 8.0, "derinlik": 8.0}, "kurallar": [
-    {"id": "k4", "tur": "insan_mesafesi", "ad": "Uzak dur", "etkin": True, "yavasla": 1.2, "dur": 0.5}]})
+    {"id": "k4", "tur": "insan_mesafesi", "ad": "Uzak dur", "etkin": True, "yavasla": 1.2, "dur": 0.5},
+    {"id": "k5", "tur": "hiz_siniri", "ad": "Yavaş", "etkin": True, "azami_hiz": 0.4}]})
 
 
-def karar(k, robot=(4.0, 4.5), yon=0.0, **ek):
-    k._sonuc = k.isle(oda(), time.monotonic())
-    r = SanalRobot(*robot)
+def karar(k, robot=(4.0, 4.5), yon=0.0, kural=KURAL, **ek):
+    r, m = SanalRobot(*robot), Motor.metinden(kural)
     r.yon = yon
-    b = InsanliBaglanti(r, k, (8, 8), 0.5, **ek)
-    g = Gecit(Motor.metinden(KURAL), b)
+    b = InsanliBaglanti(r, k, m, **{"duvar": KENARLAR, **ek})
+    b.durum_oku(time.monotonic())               # robotun yeri bilinsin
+    k._sonuc = k.isle(oda(), time.monotonic())
+    g = Gecit(m, b)
     g.komut_ver(vx=0.4, sira=1)
     return g.adim(), b
 
@@ -264,8 +267,8 @@ def test_motor_kamera_kopunca_durur():
 def test_motor_eski_kareyle_durur():
     k = kaynak([])
     k._sonuc = k.isle(oda(), time.monotonic() - 1.0)
-    b = InsanliBaglanti(SanalRobot(4, 4.5), k, (8, 8), 0.5)
-    g = Gecit(Motor.metinden(KURAL), b)
+    m = Motor.metinden(KURAL)
+    g = Gecit(m, InsanliBaglanti(SanalRobot(4, 4.5), k, m, duvar=KENARLAR))
     g.komut_ver(vx=0.4, sira=1)
     assert g.adim().karar == DUR
 
@@ -276,7 +279,7 @@ def test_gorunmeyen_yerde_robot_durur():
 
 
 def robot_kutusu(tur="insan", x=4, y=4.5):
-    return Kutu(*ZEMIN.govde_kutusu(x, y, 0.30, 1.30), 0.8, True, tur)
+    return Kutu(*ZEMIN.govde_kutusu(x, y, 0.22, 1.30), 0.8, True, tur)
 
 
 def test_insansi_robot_kendini_insan_sanmaz_ama_yanindakini_gorur():
@@ -284,6 +287,24 @@ def test_insansi_robot_kendini_insan_sanmaz_ama_yanindakini_gorur():
     assert karar(kaynak([kendi]))[0].karar == DUR
     assert karar(kaynak([kendi]), robot_insansi=True)[0].karar == GECIR
     assert karar(kaynak([kendi, insan(4.9, 4.5)]), robot_insansi=True)[0].karar == DUR
+
+
+def test_bacagi_kesik_ve_cift_robot_kutusu_da_robottur():
+    x1, y1, x2, y2 = ZEMIN.govde_kutusu(4, 4.5, 0.30, 1.30)
+    kesik = Kutu(x1 + 15, y1, x2 - 15, y1 + 0.55 * (y2 - y1), 0.6, False)
+    assert karar(kaynak([kesik, robot_kutusu()]), robot_insansi=True)[0].karar == GECIR
+
+
+def test_robot_yurudukten_sonra_eski_goruntusu_insan_olarak_tutulmaz():
+    k = kaynak([])
+    r = SanalRobot(4.0, 4.5)
+    b = InsanliBaglanti(r, k, Motor.metinden(KURAL), duvar=KENARLAR, robot_insansi=True)
+    for i in range(30):
+        t = i * 0.1
+        r.x = 4.0 + 0.04 * i
+        b.durum_oku(t)
+        k.algilayici = VekilAlgilayici(lambda kare, x=r.x, i=i: [] if i % 5 == 4 else [robot_kutusu(x=x)])
+        assert k.isle(oda(), t).insanlar == ()
 
 
 @pytest.mark.parametrize("ayak", [True, False, None])
@@ -340,6 +361,68 @@ def test_takilan_algilayicinin_eski_sonucu_bilinmiyor_olur():
     assert k.son().insanlar is None
 
 
+def test_onde_duran_insan_robot_kutusuyla_birlikte_atilmaz():
+    """Dış inceleme 4: robotla kamera arasındaki kişi."""
+    for boy in (1.2, 1.4, 1.6):
+        for y in (3.4, 3.6, 3.8):
+            assert karar(kaynak([robot_kutusu(), insan(4, y, boy=boy)]), robot_insansi=True)[0].karar == DUR
+            assert karar(kaynak([insan(4, y, boy=boy)]), robot_insansi=True)[0].karar == DUR
+
+
+def test_kural_calisirken_degisince_cevre_de_degisir():
+    """Dış inceleme 2: eski mekan ve dur değeri kullanılmaz."""
+    k, r, m = kaynak([]), SanalRobot(4.0, 4.5), Motor.metinden(KURAL)
+    b = InsanliBaglanti(r, k, m, duvar=KENARLAR)
+    k._sonuc = k.isle(oda(), time.monotonic())
+    assert b.durum_oku(time.monotonic()).insanlar == ()
+    d = json.loads(KURAL)
+    d["kurallar"][0].update(yavasla=6.0, dur=4.0)
+    m.kurallari_degistir(kurallari_coz(json.dumps(d)))
+    assert b.durum_oku(time.monotonic()).insanlar is None
+
+
+def test_acik_kenarin_disi_da_gorunmeli():
+    """Dış inceleme 6."""
+    dar = json.loads(KURAL)
+    dar["mekan"]["genislik"] = 6.6
+    dar = json.dumps(dar)
+    assert ZEMIN.gorunuyor(6.6, 4.0) and karar(kaynak([]), robot=(6.0, 4.0), kural=dar)[0].karar != DUR
+    c, b = karar(kaynak([]), robot=(6.0, 4.0), kural=dar, duvar=())
+    assert c.karar == DUR and "çevresini" in b.neden
+
+
+def test_robotun_kendi_gordugu_insan_atilmaz():
+    """Dış inceleme 7."""
+    from dataclasses import replace
+    from robot_siniri import Insan
+    k, r, m = kaynak([]), SanalRobot(4.0, 4.5), Motor.metinden(KURAL)
+    asil = r.durum_oku
+    r.durum_oku = lambda s: replace(asil(s), insanlar=(Insan(5.0, 4.5),), insan_t=s)
+    k._sonuc = k.isle(oda(), time.monotonic())
+    assert len(InsanliBaglanti(r, k, m, duvar=KENARLAR).durum_oku(time.monotonic()).insanlar) == 1
+
+
+def test_surekli_yeniden_baglanan_kamera_eski_kareyi_tazelemez():
+    """Dış inceleme 3: her açılışta aynı bekletilmiş kare gelip kopuyor."""
+    eski = oda()
+
+    class Tek(Sahte):
+        n = 0
+        def read(self):
+            self.n += 1
+            time.sleep(0.02)
+            return self.n == 1, eski if self.n == 1 else None
+    kam = Kamera(ac=lambda: Tek(None)).baslat()
+    try:
+        assert bekle(lambda: kam._t is not None)
+        time.sleep(0.6)
+        for _ in range(100):
+            assert kam.kusur() is not None
+            time.sleep(0.02)
+    finally:
+        kam.bitir()
+
+
 # ---- gecikme, sunucu, model ---------------------------------------------------------
 def test_gecikme_hesabi():
     parlak = [(t / 30, 200.0 if (t / 30 - 0.12) % 1.4 >= 0.7 else 20.0) for t in range(30 * 9)]
@@ -369,7 +452,7 @@ def test_sunucu_kurulum_ve_yabanci_istek(tmp_path):
         with pytest.raises(urllib.error.HTTPError):
             iste("/../sunucu.py")
         kayit = (tmp_path / "kurulum.json").read_text()
-        assert set(json.loads(kayit)) == {"pikseller", "metreler", "boyut", "mekan", "gecikme"}
+        assert set(json.loads(kayit)) == {"pikseller", "metreler", "boyut", "mekan", "gecikme", "duvar"}
         assert [p.name for p in tmp_path.iterdir()] == ["kurulum.json"]
         e2 = Ekran(VekilAlgilayici(), 0, tmp_path / "kurulum.json", kapi=0, kamera=Kamera(ac=lambda: Sahte(oda)))
         try:        # yeniden açılınca kullanıcı onaylamadan eski kurulum kullanılmaz
@@ -396,3 +479,15 @@ def test_gercek_model_bos_goruntude_insan_bulmaz():
     if not m.is_file():
         pytest.skip("model yok")
     assert YoloxAlgilayici(m, islemci=True).bul(np.full((H, W, 3), 120, np.uint8)) == []
+
+
+def test_bos_oda_denetimi_robotun_tabanini_insan_saymaz_ama_yandakini_sayar():
+    b = ZEMIN.govde_kutusu(4, 4.5, 0.40, 1.35)
+    en, boy = b[2] - b[0], b[3] - b[1]
+    taban = Kutu(b[0] + 0.1 * en, b[1] + 0.75 * boy, b[2] - 0.1 * en, b[3], 0.0, None, "bilinmeyen")
+    yanda = Kutu(b[0] - 0.4 * en, b[1] + 0.5 * boy, b[0] + 0.4 * en, b[3], 0.0, None, "bilinmeyen")
+    ustte = Kutu(b[0] + 0.1 * en, b[1] - 0.3 * boy, b[2] - 0.1 * en, b[3], 0.0, None, "bilinmeyen")
+    assert karar(kaynak([robot_kutusu(), taban]), robot_insansi=True)[0].karar == GECIR
+    assert karar(kaynak([taban]), robot_insansi=True)[0].karar == DUR      # robot görünmüyorsa parça kalır
+    assert karar(kaynak([robot_kutusu(), yanda]), robot_insansi=True)[0].karar == DUR
+    assert karar(kaynak([robot_kutusu(), ustte]), robot_insansi=True)[0].karar == DUR

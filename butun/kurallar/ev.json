@@ -1,0 +1,81 @@
+{
+  "surum": "0.1",
+  "mekan": {
+    "ad": "Ev",
+    "genislik": 8,
+    "derinlik": 7
+  },
+  "kurallar": [
+    {
+      "id": "k1",
+      "tur": "yasak_alan",
+      "ad": "Ocak önü",
+      "etkin": true,
+      "cokgen": [
+        [
+          5.8,
+          5.2
+        ],
+        [
+          8,
+          5.2
+        ],
+        [
+          8,
+          7
+        ],
+        [
+          5.8,
+          7
+        ]
+      ]
+    },
+    {
+      "id": "k2",
+      "tur": "yasak_alan",
+      "ad": "Bebek yatağı",
+      "etkin": true,
+      "cokgen": [
+        [
+          0,
+          5.4
+        ],
+        [
+          1.4,
+          5.4
+        ],
+        [
+          1.4,
+          7
+        ],
+        [
+          0,
+          7
+        ]
+      ]
+    },
+    {
+      "id": "k3",
+      "tur": "hiz_siniri",
+      "ad": "En yüksek hız",
+      "etkin": true,
+      "azami_hiz": 0.3
+    },
+    {
+      "id": "k4",
+      "tur": "insan_mesafesi",
+      "ad": "İnsana uzaklık",
+      "etkin": true,
+      "yavasla": 1.5,
+      "dur": 0.6
+    },
+    {
+      "id": "k5",
+      "tur": "saat",
+      "ad": "Kapalı saatler",
+      "etkin": true,
+      "baslangic": "22:00",
+      "bitis": "08:00"
+    }
+  ]
+}

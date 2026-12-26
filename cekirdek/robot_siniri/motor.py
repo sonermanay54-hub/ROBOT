@@ -16,6 +16,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from . import geometri as g
+from .konum import KonumBekcisi
 from .kurallar import KuralHatasi, KuralSeti, kurallari_coz, kurallari_yukle
 
 GECIR, YAVASLAT, DUR = "gecir", "yavaslat", "dur"
@@ -26,7 +27,7 @@ VERI_OMRU = 0.5                 # s, konum ve insan verisi
 KOMUT_OMRU = 0.3                # s
 GELECEK_PAYI = 0.05             # s
 SAAT_SICRAMASI = 5.0            # s
-EN_KUCUK_HIZ = 0.02
+EN_KUCUK_DONUS = 0.05
 EKLEM_PAYI = 3.0                # derece
 EKLEM_ESKIME = 0.5
 
@@ -38,11 +39,14 @@ class RobotProfili:
     azami_hiz: float = 1.0
     azami_donus: float = 1.0
     fren: float = 0.8            # m/s2, GÜVENLE yapılabilen yavaşlama
+    hizlanma: float = 2.0        # m/s2, konum bekçisinin örnek robotu bununla kalkar
     donus_freni: float = 2.0     # rad/s2
     gecikme: float = 0.15        # komutun robota işlemesi, s
     dongu: float = 0.05          # motorun çağrılma aralığı, s
     en_uzun_dongu: float = 0.10  # bu kadar yeni karar çıkmazsa geçidin bekçisi durdurur, s
     pay: float = 0.10            # konum hatası payı, m
+    en_kucuk_hiz: float = 0.05   # robotun gerçekten yürüyebildiği en düşük hız; altı "dur"
+    kor_yol: float = 0.60        # konumda görünmeden gidilebilecek en uzun yol, sonra kilit, m
     erisim: float = 0.0          # kol veya bacağın merkezden en uzak noktası, m
     eklemler: frozenset = frozenset()   # robotta bulunan eklem adları
     azami_eklem_hizi: float = 90.0      # derece/s
@@ -54,7 +58,7 @@ class RobotProfili:
 
     def __post_init__(self):
         for ad in ("yaricap", "azami_hiz", "azami_donus", "fren", "donus_freni",
-                   "dongu", "azami_eklem_hizi"):
+                   "dongu", "azami_eklem_hizi", "en_kucuk_hiz", "kor_yol", "hizlanma"):
             v = getattr(self, ad)
             if not (math.isfinite(v) and v > 0):
                 raise ValueError(f"profil {ad} pozitif olmalı")
@@ -216,11 +220,15 @@ class Motor:
         self._son_eklem: dict[str, float] = {}
         self._son_eklem_an = None
         self._izinler: list[tuple] = []     # (an, vx, vy, wz): robota verilenler
-        self._izler: list[tuple] = []       # (an, x, y, sürat): konum ile hız uyuşuyor mu
+        self._konum = KonumBekcisi(self.profil)
 
     def saati_onayla(self) -> None:
         """Saat değişikliğini bir insan gördü ve doğruladı."""
         self._saat_kilidi, self._saat_farki = False, None
+
+    def konumu_onayla(self) -> None:
+        """Bir insan robotun haritadaki yerini ve yönünü gerçekle karşılaştırdı, doğru buldu."""
+        self._konum.sifirla()
 
     # ---- sorumlunun telefonu --------------------------------------------------
     def _sorumlu_sustu(self, an) -> bool:
@@ -318,7 +326,7 @@ class Motor:
         if v == 0 and w == 0 and not tam_dur:
             s, hareket_karari = 1.0, GECIR
             kural, neden = (), "Sınır yok"
-        elif s * v < EN_KUCUK_HIZ and s * w < EN_KUCUK_HIZ and s < 1.0:
+        elif s * v < self.profil.en_kucuk_hiz and s * w < EN_KUCUK_DONUS:
             s, hareket_karari = 0.0, DUR
         else:
             hareket_karari = GECIR if s >= 1.0 else YAVASLAT
@@ -357,28 +365,18 @@ class Motor:
             donus = abs(math.remainder(d.yon - onceki.yon, 2 * math.pi))
             if (yol > 2.0 * self.profil.azami_hiz * (d.t - onceki.t) + 0.3
                     or donus > 2.0 * self.profil.azami_donus * (d.t - onceki.t) + 0.5):
-                self._izler.clear()
+                self._konum.sicradi(d)
                 self._sicrama_sonu = simdi + 1.0
+        if onceki is not None and d.t > onceki.t or onceki is None:
+            self._konum.olcum(d)
         self._son_durum = d
         if self._sicrama_sonu is not None:
             if simdi < self._sicrama_sonu:
                 raise _Dur("Konum aniden değişti, 1 s tutarlı veri bekleniyor")
             self._sicrama_sonu = None
-        self._konum_hiz_uyumu(d)
+        if self._konum.kilit:
+            raise _Dur(f"{self._konum.kilit}. Yerine bak ve onayla")
         return max(0.0, yas)
-
-    def _konum_hiz_uyumu(self, d):
-        """Konum, bildirilen hızın açıklayamayacağı kadar kayıyorsa veriye güvenilmez."""
-        iz = self._izler
-        if not iz or d.t > iz[-1][0]:
-            iz.append((d.t, d.x, d.y, math.hypot(d.vx, d.vy)))
-        while len(iz) > 2 and iz[1][0] <= d.t - 0.4:
-            iz.pop(0)
-        sure = iz[-1][0] - iz[0][0]
-        if 0.3 <= sure <= 1.0:
-            yol = math.hypot(iz[-1][1] - iz[0][1], iz[-1][2] - iz[0][2])
-            if yol > (max(i[3] for i in iz) + 0.3) * sure + 0.1:
-                raise _Dur("Konum ile ölçülen hız birbirini tutmuyor")
 
     def _komut_denetimi(self, simdi, k):
         if not isinstance(k, Komut) or not _sonlu(k.vx, k.vy, k.wz):
@@ -402,6 +400,7 @@ class Motor:
 
     # ---- robot komuta uyuyor mu? ---------------------------------------------
     def _izin_yaz(self, simdi, vx, vy, wz):
+        self._konum.izin(simdi, vx, vy, wz)
         iz = self._izinler
         if iz and iz[-1][1:] == (vx, vy, wz):
             return
@@ -462,6 +461,7 @@ class Motor:
         w1, w0 = max(0.0, *(q[2] for q in kaynak)), min(0.0, *(q[2] for q in kaynak))
         a1 = w1 * T + w1 * w1 / (2 * p.donus_freni)
         a0 = w0 * T - w0 * w0 / (2 * p.donus_freni)
+        a1, a0 = a1 + self._konum.donus_kaybi, a0 - self._konum.donus_kaybi
         if a1 - a0 > 2 * math.pi:
             a0, a1 = 0.0, 2 * math.pi
         n = max(1, math.ceil((a1 - a0) / 0.3))
@@ -496,7 +496,8 @@ class Motor:
     def _olcek(self, simdi, d, k, yas):
         """(s, kural id'leri, neden). s None ise eklemler dahil her şey durur."""
         p = self.profil
-        gerek = p.govde + p.pay
+        kor = self._konum.kayip          # robot, göründüğü yerden bu kadar uzakta olabilir
+        gerek = p.govde + p.pay + kor
         etkin = self._etkin_izinler(d.t)
         v, w = math.hypot(k.vx, k.vy), abs(k.wz)
         merkez = (d.x, d.y)
@@ -558,16 +559,19 @@ class Motor:
                 raise _Dur("Eski insan verisi yeniden geldi", idler)
             self._son_insan_t = d.insan_t
             iyas = max(0.0, iyas)
+            uzaklik = {id(i): math.hypot(i.x - d.x, i.y - d.y) - p.govde - INSAN_YARICAPI - i.pay
+                       for i in d.insanlar if isinstance(i, Insan) and _sonlu(i.x, i.y, i.pay)}
+            # Neden olarak hep EN YAKIN kişi yazılır; kayıttaki en_yakin ile aynı sayı.
+            uzak = f"İnsan {_tr(max(0.0, min(uzaklik.values(), default=0.0)))} m yakında"
             for i in d.insanlar:
-                if not _sonlu(i.x, i.y, i.pay) or i.pay < 0 or (i.hiz is not None and not (_sonlu(i.hiz) and i.hiz >= 0)):
+                if not isinstance(i, Insan) or not _sonlu(i.x, i.y, i.pay) or i.pay < 0 or (i.hiz is not None and not (_sonlu(i.hiz) and i.hiz >= 0)):
                     raise _Dur("İnsan verisi bozuk", idler)
-                govde = p.govde + INSAN_YARICAPI + i.pay
                 ih = INSAN_HIZI_BILINMIYOR if i.hiz is None else max(0.3, i.hiz + 0.2)
                 simdiki = math.hypot(i.x - d.x, i.y - d.y)
+                govde = p.govde + INSAN_YARICAPI + i.pay + kor
                 aralik = simdiki - govde
                 for r in self._insan:
                     dur, yav = r.veri["dur"], r.veri["yavasla"]
-                    uzak = f"İnsan {_tr(max(0.0, aralik))} m yakında"
                     if aralik < dur:
                         return None, (r.id,), uzak
 

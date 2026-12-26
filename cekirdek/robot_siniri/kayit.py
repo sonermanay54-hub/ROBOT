@@ -71,11 +71,11 @@ class Kayit:
     """
 
     def __init__(self, yol, aralik: float = 1.0, diske_zorla: bool = False,
-                 oturum: dict | None = None, duvar=lambda: datetime.now().astimezone(), govde: float = 0.65):
+                 oturum: dict | None = None, duvar=lambda: datetime.now().astimezone(), govde: float | None = None):
         self.yol, self.aralik, self.zorla = Path(yol), aralik, diske_zorla
         self._oturum = {"no": secrets.token_hex(4), **(oturum or {})}
         self._duvar = duvar
-        self.govde = govde          # robot + insan yarıçapı, en_yakin gövdeler arasıdır
+        self.govde = govde      # robot + insan yarıçapı. None ise geçit, robotun profilinden yazar
         self._ilk = True
         self._sonuncu = None
         self._kilit = threading.RLock()
@@ -143,7 +143,8 @@ class Kayit:
         """Ölçümlerin özeti. İnsanların konumu YAZILMAZ, yalnız sayı ve en yakın uzaklık."""
         try:
             kisiler = d.insanlar
-            uzak = [math.hypot(i.x - d.x, i.y - d.y) for i in kisiler or ()]
+            govde = 0.65 if self.govde is None else self.govde      # geçitsiz kullanımda SPEC değeri
+            uzak = [math.hypot(i.x - d.x, i.y - d.y) - i.pay - govde for i in kisiler or ()]
             return {
                 "olculen": {"hiz": None if d.vx is None or d.vy is None else math.hypot(d.vx, d.vy),
                             "yon": d.yon},
@@ -152,7 +153,7 @@ class Kayit:
                     "insan": "yok" if kisiler is None else "var",      # algılama çalışıyor mu
                     "insan_yas": None if d.insan_t is None else t - d.insan_t,
                     "insan_sayisi": None if kisiler is None else len(kisiler),
-                    "en_yakin": max(0.0, min(uzak) - self.govde) if uzak else None,
+                    "en_yakin": max(0.0, min(uzak)) if uzak else None,
                 },
             }
         except Exception:       # noqa: BLE001 - bozuk ölçüm kaydı engellemesin

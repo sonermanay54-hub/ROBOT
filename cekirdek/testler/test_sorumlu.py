@@ -99,9 +99,9 @@ def test_tam_hizda_durma_suresi(v):
 
 @pytest.mark.parametrize("kurallar", [(), (sorumlu(etkin=False),)])
 def test_kapaliyken_davranis_degismez(kurallar):
-    m, eski = motor(hiz(0.4), *kurallar), motor(hiz(0.4))
+    x, y = Sanal(motor(hiz(0.4), *kurallar), 2, 4), Sanal(motor(hiz(0.4)), 2, 4)
     for i in range(100):
-        a, b = sor(m, i * 0.05, i, 1.0), sor(eski, i * 0.05, i, 1.0)
+        a, b = x.adim(1.0), y.adim(1.0)
         assert a == b and a.vx == pytest.approx(0.4)
 
 
@@ -127,9 +127,12 @@ def test_uc_degerler_kabul():
 class Sahte(RobotBaglantisi):
     def __init__(self):
         self.t, self.son = 0.0, None
+        self.x, self.v, self.once = 2.0, 0.0, 0.0
 
     def durum_oku(self, simdi):
-        return Durum(simdi, 5, 4)
+        self.x += self.v * (simdi - self.once)
+        self.once, self.v = simdi, self.son if isinstance(self.son, float) else 0.0
+        return Durum(simdi, self.x, 4, vx=self.v)
 
     def uygula(self, vx, vy, wz, eklemler):
         self.son = vx

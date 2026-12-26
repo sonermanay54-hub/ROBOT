@@ -25,7 +25,27 @@ Bu bir taslaktır, bağımsız biri tarafından doğrulanmadı.
 ## Hangi durumda söz geçersiz?
 - Robotun gerçek freni profildekinden zayıf veya gecikmesi uzunsa (kaygan zemin, yük, yokuş).
 - Robot komutla açıklanamayan bir hareket yaparsa (itilme, kendi kararı).
-- Konum yanlışsa. `pay` yalnız 10 cm'lik hatayı karşılar.
-- İnsan `yavasla` ve hız varsayımından hızlı gelirse (koşan çocuk). Söz şudur: robot **kendi hareketiyle**
-  yaklaşmaz ve insan `dur` mesafesine girdiğinde durmuş olur. İnsanın robota çarpmasını engellemez.
+- Konum yanlışsa ve konum bekçisi bunu göremiyorsa (aşağıda). `pay` yalnız 10 cm'lik hatayı karşılar.
+- İnsan robota gelirse. Söz yalnızca şudur: robot, insana **kendi hareketiyle** `dur` mesafesinden fazla yaklaşmaz.
+  İnsan mesafenin içine kendisi girebilir ve robot o an hâlâ hareketli olabilir. Arkadan yetişen insan denemesinde robot,
+  mesafenin içinde 1,4 m/s'lik insanda 0,25 s, 1,6 m/s'likte 0,35 s daha (en çok 0,29 m/s ile, ondan uzaklaşarak) yürüdü;
+  1,0 m/s ve altında durmuştu. İnsanın robota çarpmasını hiçbir ayar engellemez.
 - Kol veya bacak `erisim` değerinden uzağa giderse. `erisim` 0 ise uzuvlar sayılmaz.
+
+## Konum bekçisi neyi varsayar?
+Konumun zaman damgası taze olsa da kendisi donmuş veya dönmüş olabilir. Bekçi iki şeyi karşılaştırır (kesin tanım SPEC.md):
+
+1. **Komut ile konum.** Aynı komutları alan örnek bir robotun yolu ile bildirilen yol arasındaki fark "kör yol"dur. Robot
+   göründüğünden bu kadar uzakta olabilir; fark her sınırın payına eklenir ve 0,60 m'yi geçince robot kilitlenir.
+2. **Ölçülen hız ile konum.** 1,5 saniyede ikisi açıkça farklı yol gösteriyorsa kilitlenir.
+
+Sağlam bir robot da komuttan geri kalır (ağır kalkış, tekerlek kayması). O yüzden robot gerçekten ilerledikçe gidiş yönündeki
+fark silinir; yana doğru fark çok daha yavaş silinir, çünkü yanlış yön tam da yana doğru fark biriktirir.
+
+Bedeli ve sınırları:
+- Konum donduğu an robot bir miktar daha gider: kör yol dolana kadar ve sonra durana kadar. Sayılar SONUCLAR.md'de.
+- `hizlanma` robotun gerçeğinden küçük yazılırsa kör yol eksik hesaplanır. `gecikme` ve `hizlanma` fazla iyi yazılırsa
+  sağlam robot boş yere kilitlenir.
+- Görünmez bir engele dayanan robot da kilitlenir. İkisi dışarıdan ayırt edilemez.
+- **Görülemeyen:** baştan beri sabit kaymış konum (harita 30 cm yana kaymış), küçük yön hatası, tutarlı biçimde uydurulmuş veri.
+  Bunun için ikinci bir konum kaynağı gerekir.

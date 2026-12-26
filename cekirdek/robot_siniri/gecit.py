@@ -5,15 +5,59 @@
 Robotun komutu YALNIZCA buradan alması gerekir. Robota giden ikinci bir yol
 (üreticinin uygulaması, Bluetooth kumandası, robotun kendi kararı) varsa bu katman
 onu göremez ve sınırlayamaz.
+
+Bu program ölürse robota "dur" diyecek kimse kalmaz. Robotun, komut kesilince kendi
+kendine durması (zaman aşımı) ŞARTTIR; geçit bunu bilemiyorsa `uyarilar` içinde söyler.
 """
 from __future__ import annotations
 
 import threading
 import time
+import warnings
 from collections import deque
 from dataclasses import replace
 
-from .motor import DUR, KOMUT_OMRU, Durum, Karar, Komut, Motor
+from .motor import DUR, INSAN_YARICAPI, KOMUT_OMRU, Durum, Karar, Komut, Motor
+
+
+class _DurIpi:
+    """Yalnız "dur" gönderen ayrı iş parçacığı. Komut gönderimi takılsa bile çalışır."""
+
+    def __init__(self, dur, bittiginde):
+        self._dur, self._bittiginde = dur, bittiginde
+        self._istek, self._kosul = 0, threading.Condition()
+        self._tamam, self._hata = 0, None
+        self._ip = None
+
+    def gonder(self, bekle: float) -> bool:
+        """İster ve en çok `bekle` saniye bekler. Gittiği görüldüyse True."""
+        with self._kosul:
+            if self._ip is None:
+                self._ip = threading.Thread(target=self._dongu, daemon=True)
+                self._ip.start()
+            self._istek += 1
+            benim = self._istek
+            self._kosul.notify_all()
+            self._kosul.wait_for(lambda: self._tamam >= benim, bekle)
+            return self._tamam >= benim and self._hata is None
+
+    def _dongu(self):
+        while True:
+            with self._kosul:
+                self._kosul.wait_for(lambda: self._istek > self._tamam)
+                hedef = self._istek
+            hata = None
+            try:
+                self._dur()
+            except Exception as h:          # noqa: BLE001
+                hata = h
+                self._bittiginde(h)
+            with self._kosul:
+                self._tamam, self._hata = hedef, hata
+                self._kosul.notify_all()
+
+
+DUR_BEKLEME = 0.2       # s: "dur"un gittiğini görmek için en çok bu kadar beklenir
 
 
 class Gecit:
@@ -29,11 +73,24 @@ class Gecit:
         self._onay = False
         self._acil = False
         self._kapali = False
+        self._olaylar: deque = deque(maxlen=100)
         self._son_adim = None
         self._bitti = threading.Event()
         self._ipler: list[threading.Thread] = []
         self.son_karar: Karar | None = None
         self.hatalar: list[str] = []
+        self._dur_ipi = _DurIpi(lambda: self.baglanti.dur(), lambda h: self._hata(
+            "DUR GÖNDERİLEMEDİ, robotun kendi acil durdurmasını kullanın", h))
+        self.uyarilar: list[str] = []
+        asim = getattr(baglanti, "zaman_asimi", None)
+        if asim is None:
+            self.uyarilar.append("Robotun komut kesilince kendi kendine durduğu DOĞRULANMADI. Bu program "
+                                 "ölürse robot son komutla gitmeyi sürdürebilir. Robotta ölçün, sonra "
+                                 "bağlantıya zaman_asimi olarak yazın.")
+        elif asim > 1.0:
+            self.uyarilar.append(f"Robotun zaman aşımı {asim:g} s: program ölürse robot bu süre daha gider.")
+        if kayit is not None and getattr(kayit, "govde", 0) is None:
+            kayit.govde = motor.profil.govde + INSAN_YARICAPI
 
     # ---- dışarıdan çağrılanlar ----------------------------------------------
     def komut_ver(self, vx=0.0, vy=0.0, wz=0.0, t=None, sira=None, eklemler=None) -> None:
@@ -71,6 +128,13 @@ class Gecit:
             self._komut = self._islenen = None
             self._acil = False
         self._olay("devam")
+
+    def konumu_onayla(self) -> None:
+        """Konum bekçisi kilitlediğinde: bir insan robotun haritadaki yerine baktı, doğru buldu."""
+        with self._kilit:
+            self._komut = self._islenen = None
+            self.motor.konumu_onayla()
+        self._olay("konum_onayi")
 
     def kurallari_degistir(self, kurallar, hata=None) -> bool:
         with self._kilit:
@@ -122,6 +186,7 @@ class Gecit:
         if karar.karar == DUR:
             self.motor.durduruldu(simdi)
         if self.kayit is not None:
+            self._olaylari_yaz(simdi)
             try:
                 self.kayit.ekle(simdi, komut or Komut(), karar,
                                 (d.x, d.y) if isinstance(d, Durum) else None, durum=d)
@@ -134,46 +199,54 @@ class Gecit:
 
     def _gonder(self, karar, simdi, dur_sayisi) -> str | None:
         """Kararı robota iletir. İletmediyse nedenini döndürür ve robotu durdurur."""
+        if karar.karar == DUR and (karar.tam_dur or not karar.eklemler):
+            return None if self._robotu_durdur() else "Dur komutu gönderilemedi"
         with self._gonderim:
-            if karar.karar == DUR and (karar.tam_dur or not karar.eklemler):
-                return None if self._robotu_durdur() else "Dur komutu gönderilemedi"
             if self._kapali or self._acil or dur_sayisi != self._dur_sayisi:
-                self._robotu_durdur()
-                return "Bu sırada durdurma geldi"
-            if self.saat() - simdi > self.motor.profil.dongu:
-                self._robotu_durdur()
-                return "Karar gönderilemeden eskidi"
-            try:
-                self.baglanti.uygula(karar.vx, karar.vy, karar.wz, karar.eklemler)
-                return None
-            except Exception as h:          # noqa: BLE001
-                self._hata("komut gönderilemedi", h)
-                self._robotu_durdur()
-                return "Komut robota gönderilemedi"
+                neden = "Bu sırada durdurma geldi"
+            elif self.saat() - simdi > self.motor.profil.dongu:
+                neden = "Karar gönderilemeden eskidi"
+            else:
+                neden = None
+                try:
+                    self.baglanti.uygula(karar.vx, karar.vy, karar.wz, karar.eklemler)
+                except Exception as h:      # noqa: BLE001
+                    self._hata("komut gönderilemedi", h)
+                    neden = "Komut robota gönderilemedi"
+                # Gönderim sürerken "dur" geldiyse eski komut ondan sonra varmış olabilir.
+                if neden is None and dur_sayisi != self._dur_sayisi:
+                    neden = "Bu sırada durdurma geldi"
+        if neden:
+            self._robotu_durdur()
+        return neden
 
     def _robotu_durdur(self) -> bool:
-        with self._gonderim:
-            self._dur_sayisi += 1
-            try:
-                self.baglanti.dur()
-                return True
-            except Exception as h:          # noqa: BLE001
-                self._hata("DUR GÖNDERİLEMEDİ, robotun kendi acil durdurmasını kullanın", h)
-                return False
+        """Komut gönderimini BEKLEMEZ: bağlantı takılıysa da "dur" ayrı ipten gider."""
+        self._dur_sayisi += 1
+        if self._dur_ipi.gonder(DUR_BEKLEME):
+            return True
+        self._hata("dur komutunun gittiği doğrulanamadı", TimeoutError(f"{DUR_BEKLEME} s"))
+        return False
 
     def _hata(self, ne, h):
         self.hatalar = (self.hatalar + [f"{ne}: {type(h).__name__}: {h}"])[-50:]
 
     def _olay(self, tur, **ek):
-        if self.kayit is None:
-            return
-        try:
-            self.kayit.olay(tur, self.saat(), **ek)
-        except Exception as h:              # noqa: BLE001
-            self._hata("olay yazılamadı", h)
+        """Sıraya koyar; satırı denetim döngüsü yazar. Takılan disk düğmeyi bekletmesin."""
+        self._olaylar.append((tur, ek))
+
+    def _olaylari_yaz(self, simdi):
+        while self._olaylar and self.kayit is not None:
+            tur, ek = self._olaylar.popleft()
+            try:
+                self.kayit.olay(tur, simdi, **ek)
+            except Exception as h:          # noqa: BLE001
+                self._hata("olay yazılamadı", h)
 
     # ---- sürekli çalışma ----------------------------------------------------
     def baslat(self) -> None:
+        for u in self.uyarilar:
+            warnings.warn(u, stacklevel=2)
         self._bitti.clear()
         self._kapali = False
         self._son_adim = self.saat()
@@ -202,12 +275,14 @@ class Gecit:
                 self._robotu_durdur()
 
     def bitir(self) -> None:
-        with self._gonderim:
-            self._kapali = True             # bundan sonra hiçbir "uygula" geçemez
-            self._robotu_durdur()
+        self._kapali = True                 # bundan sonra hiçbir "uygula" geçemez
+        self._robotu_durdur()
         self._bitti.set()
-        for ip in self._ipler:
+        ipler = list(self._ipler)
+        for ip in ipler:
             ip.join(1.0)
         self._ipler.clear()
         self._robotu_durdur()
         self._olay("kapanis")
+        if not any(ip.is_alive() for ip in ipler):
+            self._olaylari_yaz(self.saat())

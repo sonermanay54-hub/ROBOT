@@ -14,6 +14,8 @@
 <div class="sira"><label>Oda genişliği (m)<input id="mg" inputmode="decimal"></label><label>Oda derinliği (m)<input id="md" inputmode="decimal"></label></div>
 <p class="soluk">x sağa, y kameradan uzağa doğru artar. (0, 0) odanın sana göre sol yakın köşesi.</p>
 <table><thead><tr><th>İşaret</th><th>x (m)</th><th>y (m)</th><th>Görüntüde</th></tr></thead><tbody id="noktalar"></tbody></table>
+<fieldset id="duvarlar"><legend>Duvar olan kenarlar</legend><label><input type="checkbox" value="sol">Sol</label><label><input type="checkbox" value="sag">Sağ</label><label><input type="checkbox" value="yakin">Yakın</label><label><input type="checkbox" value="uzak">Uzak</label></fieldset>
+<p class="soluk">Duvar olmayan kenarın dışından biri uzanabilir. Kamera orayı da görmüyorsa robot yaklaşmaz.</p>
 <button id="kaydet" class="ana" disabled>Dört noktayı kaydet</button>
 <p id="kurson" class="sonuc" role="alert"></p>
 <div id="devami">

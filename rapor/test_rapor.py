@@ -373,3 +373,9 @@ def test_hizli_ve_sinirli():
     t = time.time()
     html, _ = rapor(zinc([st(j, j, oturum={"robot": f"R{j}"}, olay="isaret") for j in range(8000)]))
     assert time.time() - t < 6 and len(html) < 5_000_000 and "olay işareti daha var" in html
+
+
+def test_tekrar_bosluk_degildir():
+    assert rapor(zinc([st(0), st(6, tekrar=119), st(13, tekrar=139)]))[1]["bosluk"] == 0
+    for n in (0, 5, True, "119", None):                         # az adım ya da bozuk sayı süreyi açıklamaz
+        assert rapor(zinc([st(0), st(6, tekrar=n)]))[1]["bosluk"] == 1

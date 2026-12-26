@@ -3,20 +3,24 @@
 Webcam görüntüsünde insanları bulur, ayaklarının yerini zeminde metreye çevirir ve çekirdeğin "insana yaklaşma" kuralına verir. **Prototiptir, güvenlik sensörü değildir.** Tek kamera görmediği insanı bildiremez.
 
 ## Windows'ta dene
-1. Python 3.11 veya yenisini python.org'dan kur ("Add python.exe to PATH" işaretli olsun).
-2. Zip'i bir klasöre çıkar, `baslat.bat` dosyasına çift tıkla. İlk açılışta gerekli paketleri kendi klasörüne indirir.
-3. Tarayıcıda açılan sayfadaki adımları izle. Kamerayı **2,3 m veya daha yükseğe**, aşağı bakacak şekilde koy. Alçakta, ayağı gizli kalan insanın yeri bulunamaz.
-4. Haritadaki sarı daireyi sürükle, sonra kameranın önünde ona doğru yürü. Üstte "Durur" yazmalı.
+Windows'ta henüz denenmedi, Linux'ta denendi.
 
-Ekran kartını DirectML ile kullanır, olmazsa işlemciye geçer. Zorlamak için: `baslat.bat --islemci`. Başka kamera: `baslat.bat --kamera 1`. Kendi kuralların: `baslat.bat --kurallar kurallar.json`.
+1. Python 3.11, 3.12, 3.13 veya 3.14'ü python.org'dan kur (3.15 olmuyor, ekran kartı paketi onu desteklemiyor; "Add python.exe to PATH" işaretli olsun).
+2. Zip'i bir klasöre çıkar, `baslat.bat` dosyasına çift tıkla. İlk açılışta gerekli paketleri kendi klasörüne indirir.
+3. Tarayıcıda açılan sayfadaki adımları izle. Odanın duvar olan kenarlarını işaretle: işaretsiz kenarın dışından insan gelebilir sayılır. Kamerayı **2,3 m veya daha yükseğe**, aşağı bakacak şekilde koy. Alçakta, ayağı gizli kalan insanın yeri bulunamaz.
+4. Haritadaki sarı daireyi sürükle, sonra kameranın önünde ona doğru yürü. Dairenin çevresi de görüntüde olmalı. Yaklaşınca üstte "Durur" yazmalı.
+
+Ekran kartını DirectML ile kullanır, olmazsa işlemciye geçer. Zorlamak için: `baslat.bat --islemci`. Başka kamera: `baslat.bat --kamera 1`. Kendi kuralların: uygulamadan indirdiğin dosyayı `baslat.bat` üstüne bırak. Bu ekran saat, sorumlu telefonu ve kol kurallarını denemez, kaçını atladığını yazar.
 
 Görüntü bilgisayardan çıkmaz ve diske yazılmaz. `kurulum.json` yalnız noktaları ve ölçüleri tutar.
 
 ## "Kimse yok" ile "bilmiyorum" ayrı
+Bu tablo, **etkin bir "insana yaklaşma" kuralı varsa** geçerli. O kural yoksa motor kameraya hiç bakmaz ve robot durmaz.
+
 | Durum | Motora giden | Sonuç |
 |---|---|---|
 | Görüntü sağlam, kimse görünmüyor | boş liste | robot gidebilir |
-| Kamera koptu, dondu, karanlık, kaydı, kurulum yok, algılama hatası | `None` | robot durur |
+| Kamera koptu, dondu, karanlık, belirgin kaydı, kurulum yok, algılama hatası | `None` | robot durur |
 | Robotun çevresini kamera görmüyor | `None` | robot durur |
 | İnsan görünüyor, yeri hesaplanamıyor | `None` | robot durur |
 | Ayaklar gizli | bütün olası yerler | en yakın olasılığa göre durur |
@@ -24,12 +28,16 @@ Görüntü bilgisayardan çıkmaz ve diske yazılmaz. `kurulum.json` yalnız nok
 ## Koddan kullanma
 ```python
 from robot_algilama import *
-kaynak = InsanKaynagi(Kamera(0).baslat(), YoloxAlgilayici("model/yolox_tiny.onnx"), zemin).baslat()
-gecit = Gecit(motor, InsanliBaglanti(robot, kaynak, mekan=(10, 8), dur=1.0, azami_hiz=0.4), kayit)
+bekci = YerBekcisi(); bekci.kur(ilk_kare)      # kamera kayarsa haber verir
+kaynak = InsanKaynagi(Kamera(0).baslat(), YoloxAlgilayici("model/yolox_tiny.onnx"), zemin, bekci).baslat()
+gecit = Gecit(motor, InsanliBaglanti(robot, kaynak, motor, duvar=("sol", "uzak"), robot_eni=0.45, robot_boyu=1.32), kayit)
 ```
-Unitree G1 bu algılayıcıya insan gibi görünüyor (12 karenin 10'unda). G1 ile `robot_insansi=True` kullan.
+Oda, mesafe, hız ve gövde ölçüsü motordaki kurallardan her adımda okunur. `ilk_kare`, zemin noktaları işaretlenirken alınan görüntüdür; `bekci` verilmezse kameranın kaydığı anlaşılmaz.
+
+Unitree G1 bu algılayıcıya insan gibi görünüyor (12 karenin 10'unda). G1 ile `robot_insansi=True` kullan: robotun beklenen yerine tam oturan tek kutu atılır. Bedeli: robotla tam aynı yerde ve boyda görünen bir insan da atılabilir. Boş oda denetimi açıkken robotun kendisi de yeni cisim sayılabiliyor; benzetimde robot 6 denemenin toplamında yalnız 1,5 m yürüdü. Kamera 2,2 m'den alçaksa bu ayıklama kapanır ve robot kendini insan sanıp durur.
 
 ## Tek kamera nerede yanılır
+- **Az kayan kamera:** 8 piksellik kaymaların %70'i, 2 derecelik dönmelerin %49'u fark edilmedi. Kamerayı sağlam sabitle, dokunulduysa noktaları yeniden işaretle.
 - **Önü kapalı:** dolap, robot veya başka biri kapatırsa insan yoktur. Tezgah arkasındaki 57 kişinin 8'inin yeri 1 ile 3 m yanlış bulundu.
 - **Kalabalık:** iki kişi tek kutuda birleşebilir, arkadaki kaybolur.
 - **Karanlık:** çok karanlıkta durur, loş ışıkta kaçırma artabilir.

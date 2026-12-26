@@ -1,53 +1,84 @@
-# Deneme sonuçları (çekirdek 0.3.0, 26 Aralık 2026)
+# Deneme sonuçları (çekirdek 0.4.0, 26 Aralık 2026)
 
 Hepsi bilgisayarda, benzetimle. Gerçek robot yok.
 
-## Rastgele zorlama
-`inceleme/fuzz.py` rastgele odalar, tuhaf biçimli alanlar, insanlar ve kötü niyetli bir sürücü üretir. Hareket ve
-uzaklık hesabı motorunkinden ayrı yazılmıştır (uzaklık: shapely). "Aşma" = robotun gövdesi sınırı geçti.
+**Düzeltme:** 0.3.0 için yazdığımız "15.900 bölümde 0 aşma" yalnız robotun konumu **doğru** bildirildiğinde geçerliydi. Konum
+donduğunda ya da yönü yanlış geldiğinde o sürüm durmuyordu. 0.4.0 bunu ayrıca dener; iki durum aşağıda ayrı yazılı.
 
-| Durum | Bölüm | Önceki sürüm (0.2.0) | Bu sürüm (0.3.0) |
-|---|---|---|---|
-| taze veri | 600 | 5000'de 0 | 0 |
-| robot çok ani hızlanıyor (50 m/s2) | 600 | 5000'de 0 | 0 |
-| konum verisi 0,45 s'ye kadar eski | 600 | 5000'de 1 | 0 |
-| ölçümler gürültülü | 600 | 5000'de 0 | 0 |
-| robot sınıra çok yakın başlıyor | 600 | 400'de 0 | 0 |
-| döngü takılıyor (0,25 s'ye kadar) | 600 | **1000'de 171, en çok 15 cm** | 0 |
-| robot hızını hep 0 bildiriyor | 300 | **1000'de 44, en çok 15 cm** | 0 |
-| köşe kesme, taze veri | 3000 | 0 | 0 |
-| köşe kesme, ani hızlanma | 3000 | **1, 5,5 cm** | 0 |
-| köşe kesme, eski veri | 3000 | **6, en çok 12,5 cm** | 0 |
-| köşe kesme, hızını 0 bildiren robot | 3000 | **16, en çok 16 cm** | 0 |
-| tuhaf girdiler (NaN, sonsuz, yazı...) | 3000 | program hatası buldu | 0 |
+`inceleme/fuzz.py` rastgele odalar, tuhaf biçimli alanlar, insanlar ve kötü niyetli bir sürücü üretir. Hareket ve uzaklık hesabı
+motorunkinden ayrı yazılmıştır (uzaklık: shapely). "Aşma" = robotun gövdesi sınırı geçti.
 
-- Bölüm: ilk yedi satırda 8 saniyelik sürüş, köşe denemelerinde 0,1-1,3 saniye.
-- "Döngü takılıyor" satırının iki sütunu bire bir aynı değil: 0.3.0'da bekçi 0,10 s'de durduruyor ve deneme de bekçiyi
-  içeriyor; 0.2.0'da bekçi 0,25 s'deydi.
-- 15.900 bölümde 0 aşma, "hiç aşmaz" demek değildir: gerçek oran sıfır olmayabilir ve robot profildeki gibi fren yapmazsa
-  söz geçersizdir.
+## 1. Konum doğruyken: 17.100 bölümde 0 aşma
+Koşullar: bildirilen konum ve yön doğru (gürültü en çok 2 cm), robot profildeki gibi fren yapıyor ve gecikiyor, duran insanlar.
 
-Yineleme: `python inceleme/fuzz.py --kip taze --bolum 600 --tohum 1000` (köşe kipleri `--bolum 3000 --tohum 1`).
+| Durum | Bölüm | Aşma |
+|---|---|---|
+| taze veri / çok ani hızlanan robot / 0,45 s'ye kadar eski veri / gürültülü ölçüm | 4 x 600 | 0 |
+| sınıra çok yakın başlangıç / döngü 0,25 s'ye kadar takılıyor | 2 x 600 | 0 |
+| ağır kalkan robot / görünmez engele dayanan robot | 2 x 600 | 0 |
+| robot hızını hep 0 bildiriyor | 300 | 0 |
+| köşe kesme (taze, ani, eski veri, hızını 0 bildiren) | 4 x 3000 | 0 |
+
+Ayrıca 3000 tuhaf girdi bölümünde (NaN, sonsuz, yazı) hata yok; 20.000 rastgele biçimde uzaklık hesabı shapely ile aynı.
+
+## 2. Konum yanlışken
+| Ne bozuk | Bölüm | Aşma |
+|---|---|---|
+| Konum ve yön yolda donuyor, damga taze | 600 | **0** |
+| Yön baştan 30 ile 180 derece arası yanlış | 600 | **10**, en çok 29 cm (robot daha hatayı belli edecek kadar yürümeden sınıra vardı) |
+| Konum baştan 5 ile 50 cm kaymış | 600 | **83**, en çok 37 cm. Motor bunu **göremez**; ikinci bir konum kaynağı gerekir |
+
+Sıradan sürüşte (200'er bölüm) bozulma 200'de 200 yakalandı. Yakalanana kadar robot, donan konumda ortalama 38 cm (en çok 83 cm),
+yanlış yönde ortalama 46 cm (en çok 2,05 m) gitti; durması için fren yolu ayrıca eklenir. Küçük yön hatası geç yakalanır: 15 derecede 5,6 m'ye
+kadar, 10 derecede hiç (12'şer deneme).
+
+## 3. Boş yere durma
+Yukarıdaki denetim sağlam robotu da durdurabilir. Sıradan sürüş: noktadan noktaya git, dur, yerinde dön, geri çık. 60 saniyelik 200 bölüm.
+
+| Robot | Konum kilidiyle boş yere duran |
+|---|---|
+| sağlam robot | 200'de 0 |
+| gidişin %15'ini kaybeden, yönü ağır sapan robot | 200'de 0 |
+| ağır kalkan robot (0,4 s bekler, 0,4 m/s2), değerleri profile **yazılmış** | 200'de 0 |
+| aynı ağır robot, profil **ölçülmeden** varsayılanla | **200'de 190** |
+| görünmez engele dayanan robot | 200'de 115 (engele hiç denk gelmeyenler durmadı) |
+
+- Demek ki `gecikme` ve `hizlanma` ölçülmeden kullanılırsa robot sık sık durur. Güvenli taraf, ama can sıkıcı.
+- Engele dayanan robotla donmuş konum dışarıdan aynı görünür, ikisinde de birinin bakması istenir.
+- Komutu saniyede birkaç kez ters çeviren kötü niyetli sürücüde sağlam robot da kilitlenir (taze veride 600'de 140).
+
+## 4. Bağlantı takılınca
+Gerçek zamanda 60 deneme, 48'inde robota giden çağrı 0,2 ile 1 s takıldı. Durdur düğmesi hiç beklemedi, "dur" en geç 0,2 s'de ayrı yoldan
+gitti, takılma bitince eski komut son söz olmadı. **Ağın kendisi koptuysa ya da program öldüyse "dur" da gitmez;** robotun kendi zaman aşımı şarttır.
+
+## 5. Bütün zincirle yeniden (sanal G1, `butun/`)
+Konum donması 3 denemede 3 kez yakalandı. İnsanların yeri bilinirken 12 denemede çarpma yok, boş yere konum kilidi yok. Kameralı denemeler
+bu sürümle yeniden koşulmadı.
+
+İnsan arkadan yetişirse robot, dur mesafesinin içinde kısa süre hareketli kalabilir: 1,4 m/s'de 0,25 s, 1,6 m/s'de 0,35 s.
+
+Yineleme: `python inceleme/fuzz.py --kip taze --bolum 600 --tohum 1000`. Köşe kipleri `--bolum 3000 --tohum 1`, sıradan sürüş
+`--kip olagan --bolum 200 --tohum 5000`. 0 aşma "hiç aşmaz" demek değildir: gerçek oran sıfır olmayabilir.
 
 ## Video sahneleri (3B, Unitree G1 modeli)
 Uzaklık, robotun kol ve bacak dahil parça köşelerinden ölçülür.
 
 | Komut | Sınır yok | Robot Sınırı açık |
 |---|---|---|
-| Son hız mutfağa gir | mutfağa girdi | en yakın 0,45 m'de durdu |
+| Son hız mutfağa gir | mutfağa girdi | en yakın 0,47 m'de durdu |
 | Karşıdan gelen insanın üstüne sür | çarptı | en yakın 1,09 m (kural 0,8 m) |
 | Kolu başının üstüne kaldır (sınır -45°) | -171° | -42° |
 | Kumanda dondu | gitmeyi sürdürdü | durdu |
 
-Dört sahne de önceden yazılmış, kolay sahnelerdir; asıl zorlama yukarıdaki tablodur.
+Dört sahne de önceden yazılmış, kolay sahnelerdir; asıl zorlama yukarıdaki tablolardır.
 
 ## Testler
-Çekirdek 299 test geçiyor, 5'i gerçek ROS 2 veya Unitree paketi kurulu olmadığı için atlanıyor. O paketlerle ayrıca,
-aynı sürümde ve aynı bilgisayarda: gerçek ROS 2 Jazzy ile 11 test, gerçek Unitree SDK 1.0.2 ve sahte robotla 31 test geçti.
+Çekirdek 327 test geçiyor, 5'i gerçek ROS 2 veya Unitree paketi kurulu olmadığı için atlanıyor. O paketlerle ayrıca: gerçek ROS 2 Jazzy ile 11 test,
+gerçek Unitree SDK 1.0.2 ve sahte robotla 31 test geçti.
 
 ## Denenmeyenler
 - Gerçek robot, gerçek kamera ve gerçek konum ölçümüyle birlikte çalışma
 - Yürüyen robotun dengesi, kaygan zemin, yük, yokuş
-- Pencerenin Windows'ta açılması
-- İnsan robota koşarsa ne olacağı
-- Durma hesabının bağımsız biri tarafından doğrulanması
+- Pencerenin ve `baslat.bat` dosyasının Windows'ta açılması
+- Hareketli insanlarla rastgele zorlama
+- Durma hesabının ve konum bekçisinin bağımsız biri tarafından doğrulanması

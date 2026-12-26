@@ -1,0 +1,105 @@
+{
+  "surum": "0.1",
+  "mekan": {
+    "ad": "Otel lobisi",
+    "genislik": 14,
+    "derinlik": 10
+  },
+  "kurallar": [
+    {
+      "id": "k1",
+      "tur": "yasak_alan",
+      "ad": "Merdiven",
+      "etkin": true,
+      "cokgen": [
+        [
+          0,
+          7.6
+        ],
+        [
+          3,
+          7.6
+        ],
+        [
+          3,
+          10
+        ],
+        [
+          0,
+          10
+        ]
+      ]
+    },
+    {
+      "id": "k2",
+      "tur": "yasak_alan",
+      "ad": "Resepsiyon",
+      "etkin": true,
+      "cokgen": [
+        [
+          5.6,
+          8.4
+        ],
+        [
+          10,
+          8.4
+        ],
+        [
+          10,
+          10
+        ],
+        [
+          5.6,
+          10
+        ]
+      ]
+    },
+    {
+      "id": "k3",
+      "tur": "yasak_alan",
+      "ad": "Giriş kapısı",
+      "etkin": true,
+      "cokgen": [
+        [
+          5.6,
+          0
+        ],
+        [
+          8.399999999999999,
+          0
+        ],
+        [
+          8.399999999999999,
+          1.4
+        ],
+        [
+          5.6,
+          1.4
+        ]
+      ]
+    },
+    {
+      "id": "k4",
+      "tur": "hiz_siniri",
+      "ad": "En yüksek hız",
+      "etkin": true,
+      "azami_hiz": 0.6
+    },
+    {
+      "id": "k5",
+      "tur": "insan_mesafesi",
+      "ad": "İnsana uzaklık",
+      "etkin": true,
+      "yavasla": 2.2,
+      "dur": 1
+    },
+    {
+      "id": "k6",
+      "tur": "saat",
+      "ad": "Kapalı saatler",
+      "etkin": true,
+      "baslangic": "23:00",
+      "bitis": "07:00"
+    }
+  ]
+}

@@ -104,6 +104,7 @@ class _UnitreeBaglantisi(RobotBaglantisi):
     def __init__(self, ag_arayuzu: str, kayma: MekanKaymasi, *, hiz_ekseni: str,
                  konum_konusu: str | None = None, insan_kaynagi=None,
                  varis_zamanini_kabul_et=False, rpc_suresi=0.15, dds_alani=0,
+                 olculen_zaman_asimi: float | None = None,
                  saat=time.monotonic):
         """
         ag_arayuzu: robota bağlı ağ kartının adı, örn. "eth0".
@@ -113,7 +114,10 @@ class _UnitreeBaglantisi(RobotBaglantisi):
             aynı tek yönlü saatte. SDK insan konumu vermez, o yüzden dışarıdan gelir.
         varis_zamanini_kabul_et: robot damgayı boş bırakıyorsa varış anını kullan.
             O durumda gecikmiş veri taze görünür.
+        olculen_zaman_asimi: program `kill -9` ile öldürülünce robotun kaç saniyede durmaya
+            başladığı. ROBOTTA ÖLÇÜLMELİ; belgedeki sayıyı yazmayın. Boşsa geçit uyarır.
         """
+        self.zaman_asimi = olculen_zaman_asimi
         if not ag_arayuzu or not isinstance(ag_arayuzu, str):
             raise ValueError("Robota bağlı ağ arayüzünün adını verin, örn. 'eth0'")
         if not isinstance(kayma, MekanKaymasi):
@@ -234,9 +238,11 @@ class UnitreeG1(_UnitreeBaglantisi):
 
     def _kur(self, kanal, rpc_suresi):
         from unitree_sdk2py.g1.loco.g1_loco_client import LocoClient
-        self._istemci = LocoClient()
-        self._istemci.SetTimeout(rpc_suresi)
-        self._istemci.Init()
+        # Durdurma ayrı istemciden gider: hız isteği yanıt beklerken "dur" onu beklemesin.
+        self._istemci, self._dur_istemci = LocoClient(), LocoClient()
+        for i in (self._istemci, self._dur_istemci):
+            i.SetTimeout(rpc_suresi)
+            i.Init()
         self._eklem_abone = self._kol_yayin = None
         if self._kollar:
             from unitree_sdk2py.idl.default import unitree_hg_msg_dds__LowCmd_
@@ -290,7 +296,7 @@ class UnitreeG1(_UnitreeBaglantisi):
         if self._kapandi:
             return
         try:
-            self._kod("Durdurma", self._istemci.SetVelocity(0.0, 0.0, 0.0))
+            self._kod("Durdurma", self._dur_istemci.SetVelocity(0.0, 0.0, 0.0))
         finally:
             if self._hedef is not None:
                 self._kol_gonder({})
@@ -352,9 +358,11 @@ class UnitreeGo2(_UnitreeBaglantisi):
 
     def _kur(self, kanal, rpc_suresi):
         from unitree_sdk2py.go2.sport.sport_client import SportClient
-        self._istemci = SportClient()
-        self._istemci.SetTimeout(rpc_suresi)
-        self._istemci.Init()
+        # Durdurma ayrı istemciden gider: hız isteği yanıt beklerken "dur" onu beklemesin.
+        self._istemci, self._dur_istemci = SportClient(), SportClient()
+        for i in (self._istemci, self._dur_istemci):
+            i.SetTimeout(rpc_suresi)
+            i.Init()
 
     def uygula(self, vx: float, vy: float, wz: float, eklemler: dict) -> None:
         self._acik_mi()
@@ -368,4 +376,4 @@ class UnitreeGo2(_UnitreeBaglantisi):
 
     def dur(self) -> None:
         if not self._kapandi:
-            self._kod("Durdurma", self._istemci.StopMove())
+            self._kod("Durdurma", self._dur_istemci.StopMove())

@@ -29,6 +29,7 @@ class InsanKaynagi:
         self.kamera, self.algilayici, self.saat = kamera, algilayici, saat
         self.zemin, self.bekci, self.takip = zemin, bekci, takip or Takip()
         self.bos_oda = bos_oda or BosOda()
+        self.ayikla = None          # (t, kutular, zemin) -> kutular; robotun kendi görüntüsünü çıkarır
         self._sonuc = Sonuc(None, None, "Henüz görüntü yok")
         self._kilit = threading.RLock()     # kurulum, bir karenin işlenmesinin ortasına giremez
         self._kare = None
@@ -75,7 +76,8 @@ class InsanKaynagi:
         if oda_kusuru:
             return Sonuc(None, t, oda_kusuru, kutular, sure)
         kutular += tuple(yeni)
-        bulunan = [(k, zemin.yerler(k)) for k in kutular]
+        kisiler = kutular if self.ayikla is None else self.ayikla(t, kutular, zemin)
+        bulunan = [(k, zemin.yerler(k)) for k in kisiler]
         if any(not y for _, y in bulunan):
             return Sonuc(None, t, "Bir insan görünüyor ama yeri hesaplanamadı", kutular, sure)
         return Sonuc(tuple(self.takip.guncelle(t, bulunan)), t, None, kutular, sure)

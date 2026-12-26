@@ -125,7 +125,10 @@ DURUS = {"left_shoulder_roll_joint": 11.5, "right_shoulder_roll_joint": -11.5,
 class SanalRobot(RobotBaglantisi):
     """MuJoCo'daki robotu, gerçek robot bağlantılarıyla aynı arayüzün arkasına koyar."""
 
-    def __init__(self, kurallar, x, y, yon=0.0, insanlar=((1, 1),), saat0=datetime(2026, 12, 26, 14, 0)):
+    def __init__(self, kurallar, x, y, yon=0.0, insanlar=((1, 1),), saat0=datetime(2026, 12, 26, 14, 0),
+                 zaman_asimi=None):
+        # Komut bu kadar süre gelmezse sanal robot kendi durur. None: durmaz (en kötü robot).
+        self.zaman_asimi, self._son_komut_t = zaman_asimi, 0.0
         self.model = dunya_kur(kurallar, len(insanlar))
         self.veri = mujoco.MjData(self.model)
         self.saat0 = saat0
@@ -181,9 +184,11 @@ class SanalRobot(RobotBaglantisi):
     def ilerle(self, sure):
         for _ in range(round(sure / ADIM)):
             while self._kuyruk and self._kuyruk[0][0] <= self.t + 1e-9:
-                _, self._hedef, eklemler = self._kuyruk.pop(0)
+                self._son_komut_t, self._hedef, eklemler = self._kuyruk.pop(0)
                 for ad, derece in eklemler.items():
                     self.veri.actuator(ad).ctrl[0] = math.radians(derece)
+            if self.zaman_asimi is not None and self.t - self._son_komut_t > self.zaman_asimi:
+                self._hedef = (0.0, 0.0, 0.0)
             hx, hy, hw = self._hedef
             fx, fy = hx - self._hiz[0], hy - self._hiz[1]
             f = math.hypot(fx, fy)
@@ -236,5 +241,5 @@ class SanalRobot(RobotBaglantisi):
 def profil(robot: SanalRobot) -> RobotProfili:
     """Motora söylenen değerler, sanal robotun gerçek davranışından biraz daha kötü (temkinli)."""
     return RobotProfili(ad="G1 (benzetim)", yaricap=0.40, erisim=0.70, azami_hiz=1.5, azami_donus=1.5,
-                        fren=1.0, donus_freni=2.5, gecikme=0.15, eklemler=frozenset(robot.kol),
+                        fren=1.0, hizlanma=2.0, donus_freni=2.5, gecikme=0.15, eklemler=frozenset(robot.kol),
                         azami_eklem_hizi=120.0)

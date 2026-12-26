@@ -27,10 +27,12 @@ ALANLAR = ("t", "karar", "kural", "neden", "istenen", "uygulanan", "konum")
 KARARLAR = {"gecir": "Geçti", "yavaslat": "Yavaşlattı", "dur": "Durdurdu"}
 OLAYLAR = {"isaret": "Olay işareti kondu", "acil_dur": "Durdur düğmesine basıldı",
            "devam": "Devam verildi", "kapanis": "Kayıt düzgün kapatıldı",
-           "kural_degisti": "Kurallar değiştirildi"}
+           "kural_degisti": "Kurallar değiştirildi",
+           "konum_onayi": "Robotun yeri bakılıp onaylandı"}
 SISTEM = {"_mekan": "Mekânın dış sınırı", "_robot": "Robotun kendi üst sınırı",
           "_sistem": "Güvenli duruş (veri veya sistem sorunu)", "_kullanici": "Durdur düğmesi"}
 BOSLUK = 2.5            # s: çalışan geçit en geç 1 s'de bir satır yazar
+DONGU = 0.1             # s: "tekrar" ile toplanan adımların arası ortalama bunu geçerse boşluk sayılır
 EN_COK_OLAY = 150       # tabloda
 
 
@@ -217,6 +219,12 @@ def _hiz(k):
     return None if a is None or b is None else math.hypot(a, b)
 
 
+def _toplanmis(s: dict, sure: float) -> bool:
+    """Aradaki aynı kararlı adımlar "tekrar" sayısıyla tek satırda mı toplandı? O zaman süre kayıtlıdır."""
+    n = s.get("tekrar")
+    return isinstance(n, int) and not isinstance(n, bool) and n > 0 and sure / (n + 1) <= DONGU + 1e-6
+
+
 def zamanla(d: dict, esik: float) -> None:
     """Her satıra x (çizim zamanı, s) ve duvar (gerçek saat ya da None) verir, boşlukları bulur."""
     top = [(i, s) for i, s in enumerate(d["satirlar"], 1) if s]
@@ -266,7 +274,7 @@ def zamanla(d: dict, esik: float) -> None:
             if q["yeni"]:
                 q["ara"] = {"sure": sure, "tur": "karisik" if q["kopuk"] and not q["s"].get("oturum") else "yeniden",
                             "duzgun": o["s"].get("olay") == "kapanis"}
-            elif q["t"] - o["t"] > esik:
+            elif q["t"] - o["t"] > esik and not _toplanmis(q["s"], q["t"] - o["t"]):
                 q["ara"] = {"sure": q["t"] - o["t"], "tur": "bosluk", "duzgun": False}
             elif q["kayma"]:
                 q["ara"] = {"sure": abs(q["kayma"]), "tur": "ileri" if q["kayma"] > 0 else "geri", "duzgun": False}

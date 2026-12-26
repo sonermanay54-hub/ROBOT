@@ -31,7 +31,8 @@ Mühür yalnız alındığı andan sonrasını korur. İlk mühürden önceki oy
 
 ## Sınırlar
 - Rapor kaydın yazdığını anlatır, olanı değil. Temas, yaralanma ve kusur hakkında hüküm vermez.
-- Çekirdek 0.3.0 gerçek saati, robotun takma adını ve sensör durumunu yazar. Daha eski kayıtta bunlar yoktur; rapor "eksik" der.
+- Çekirdek 0.3.0'dan beri gerçek saati, oturum bilgisini ve sensör durumunu yazıyor. Robotun adı ve modeli ancak kuran kişi `Kayit(oturum=...)` ile verirse yazılır. Eski kayıtlarda bunlar yoktur; rapor "eksik" der.
+- Aynı kararlar `tekrar` sayısıyla tek satırda toplanmış olabilir (telefon uygulaması böyle yazar). Adım başına ortalama 0,1 sn'yi geçmiyorsa boşluk sayılmaz. Ortalama olduğu için toplanan aralığın içindeki kısa bir duraklama görünmez.
 - Boşluk eşiği 2,5 sn. Daha kısa kesinti görünmez. Kısa olaylar arasında en çok 1 saniyelik ayrıntı kaybolabilir.
 - Gerçek robottan alınmış kayıtla denenmedi.
 

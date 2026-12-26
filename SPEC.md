@@ -1,4 +1,9 @@
-# Robot Sınırı: ortak sözleşme (v0.3)
+# Robot Sınırı: ortak sözleşme (v0.4)
+
+v0.4 (26 Aralık). Kural dosyası ve kayıt biçimi DEĞİŞMEDİ ("surum" hâlâ "0.1"), kararlar değişti:
+konum bekçisi (donmuş veya yanlış yönlü konum yakalanır, kilit + insan onayı); kör yol sınır payına eklenir;
+0.05 altındaki hız "dur" sayılır; insan nedeninde hep EN YAKIN kişi yazılır; kayda "konum_onayi" olayı.
+Başka dildeki motor ortak_vakalar.json'un yeni halini geçmeli.
 
 v0.3 (26 Aralık). Eski kural dosyaları ve kayıtlar geçerli kalır ("surum" hâlâ "0.1"). Değişenler:
 yeni kural türü sorumlu_baglantisi; durma zarfı yolda olan komutları da sayar; kol/bacak erişimi;
@@ -54,7 +59,7 @@ Girdi: durum (konum, hız, insanların konumu ve zaman damgası, saat) ve istene
  "konum": [4.1, 2.2], "onceki_ozet": "...", "ozet": "sha256..."}
 Özetler zincirlenir; ortadan silinen veya değiştirilen satır anlaşılır. Kişi görüntüsü, ad, yüz kaydedilmez.
 
-## Karar hesabı (v0.3)
+## Karar hesabı (v0.4)
 Eksen: durumdaki x, y mekan ekseninde metre; yon radyan, 0 = +x, sola artı.
 Komut gövde ekseninde: vx ileri, vy sola, wz sola dönüş (rad/s).
 Dosyayı reddet: bilinmeyen alan veya tür, yinelenen id ya da anahtar, NaN, kendini kesen veya 3'ten az
@@ -64,12 +69,12 @@ en_az >= en_cok, en_cok_sessizlik 0.5 ile 10 s dışında (bu iki uç VARSAYIM).
 
 Robot profili (kural dosyasında değil; değerler VARSAYIM, gerçek robotta ölçülmeli):
 yaricap 0.40, erisim 0 (kol/bacağın merkezden en uzak noktası), azami_hiz 1.0, azami_donus 1.0,
-fren 0.8 m/s2, donus_freni 2.0 rad/s2, gecikme 0.15 s, dongu 0.05 s, en_uzun_dongu 0.10 s (geçidin bekçisi
-bu sürede yeni karar çıkmazsa durdurur), pay 0.10 m. İnsan yarıçapı 0.25 m.
+fren 0.8 m/s2, hizlanma 2.0 m/s2 (robotun gerçeğinden KÜÇÜK yazılmamalı), donus_freni 2.0 rad/s2, gecikme 0.15 s, dongu 0.05 s, en_uzun_dongu 0.10 s (geçidin bekçisi
+bu sürede yeni karar çıkmazsa durdurur), pay 0.10 m, en_kucuk_hiz 0.05 m/s, kor_yol 0.60 m. İnsan yarıçapı 0.25 m.
 govde = max(yaricap, erisim). G1 simülasyon modelinde ölçülen erişim: kol 0.68, bel dönünce kol 0.78, bacak 0.85 m.
 
 Çıkan komut her zaman istenen x s, 0 <= s <= 1 (yön ve viraj aynı kalır). Her kural kendi en
-büyük s değerini verir, en küçüğü uygulanır. s x hız < 0.02 m/s (ve s x wz < 0.02) ise "dur".
+büyük s değerini verir, en küçüğü uygulanır. s x hız < en_kucuk_hiz (ve s x |wz| < 0.05 rad/s) ise "dur".
 
 Durma zarfı E(s): T = gecikme + en_uzun_dongu + konum verisinin yaşı.
 Kaynak hızlar K = {ölçülen hız (0.03 altı 0 sayılır), s x istenen, ve d.t anında ya da sonra etkili olabilecek
@@ -78,11 +83,12 @@ Noktalar: her kaynak x L, ayrıca s x istenen x (L + gecikme + en_uzun_dongu + d
 Dönüş aralığı: [w0 T - w0^2/(2 donus_freni), w1 T + w1^2/(2 donus_freni)], w0 = min(0, kaynak wz), w1 = max(0, kaynak wz).
 E(s) = robotun yeri ile bu noktaların o aralıkta döndürülmüş hallerinin dışbükey örtüsü (aralık en çok
 0.3 rad'lık parçalara bölünür, noktalar 1/cos(parça/2) ile dışa itilir). V = 0 ise E = robotun yeri.
-- yasak_alan: E(s) ile çokgen arası >= min(govde+pay, şimdiki uzaklık). Şimdiki uzaklık < govde ise dur.
+Dönüş aralığının iki ucu konum bekçisinin dönüş farkı (|fw|) kadar genişletilir. kor = bekçinin kör yolu |f|.
+- yasak_alan: E(s) ile çokgen arası >= min(govde+pay+kor, şimdiki uzaklık). Şimdiki uzaklık < govde ise dur.
 - izinli_alan: E(s) TEK bir izinli alanın içinde ve kenara aynı uzaklıkta. Birden çok izinli alanda biri yeter;
   geçiş için alanlar en az 2 x (govde+pay) üst üste binmeli. Mekanın dikdörtgeni her zaman ayrıca izinli alandır.
 - hiz_siniri: |s v| <= azami_hiz.
-- insan_mesafesi: aralik = merkezler arası - govde - 0.25 - kişinin payı. aralik < dur: tam dur (dönüş, kol dahil).
+- insan_mesafesi: aralik = merkezler arası - govde - 0.25 - kişinin payı - kor. Nedende yazılan sayı en yakın kişininki, kor düşülmeden. aralik < dur: tam dur (dönüş, kol dahil).
   aralik < yavasla: hız <= Vref x (aralik-dur)/(yavasla-dur), Vref = en küçük hız sınırı veya azami_hiz.
   Ayrıca E(s)'e göre aralik >= dur + h x (T' + V/fren) VEYA E(s) insana hiç yaklaşmıyor. T' içinde konumun değil
   insan verisinin yaşı vardır. h = insanın ölçülen hızı + 0.2 (en az 0.3); hızı bilinmiyorsa 1.6 m/s.
@@ -96,15 +102,31 @@ E(s) = robotun yeri ile bu noktaların o aralıkta döndürülmüş hallerinin d
   geçerli. Kural durmayı BAŞLATIR; tam duruş T + V/fren sonra olur. Sinyal imzasızdır: kimin yolladığı doğrulanmaz.
 - Şunlarda dur: konum veya insan verisi 0.5 s'den, komut 0.3 s'den eski; veri gelecekten; sıra geri gidiyor; sayı
   değil; ölçülen hız bilinmiyor; konum (2 azami_hiz dt + 0.3 m) veya yön (2 azami_donus dt + 0.5 rad) sıçradı
-  (1 s tutarlı veri beklenir); 0.4 s'lik konum değişimi bildirilen hızla açıklanamıyor.
+  (1 s tutarlı veri beklenir); konum bekçisi kilitli.
+
+Konum bekçisi (her YENİ konum ölçümünde, t0 -> t1, dt = t1 - t0; yön = iki yönün ortası):
+- Örnek robot verilen kararları (dur dahil) gecikme kadar sonra uygular: hız vektörü r hedefe, |hedef| > |r| ise hizlanma,
+  değilse fren ile; dönüşü donus_freni ile yaklaşır. İki karar arası en_uzun_dongu'yu geçtiyse o anda "dur" almış sayılır.
+  Adım: n = max(1, ceil(min(dt, 2) / 0.025)) eşit parça, komut parçanın ortasında okunur, önce r güncellenir sonra yol eklenir.
+- f += (örnek robotun yolu, yön ile döndürülmüş) - (bildirilen yer değişimi). fw += örnek dönüş - bildirilen dönüş.
+- Son bloktan beri 0.5 s geçtiyse: B = blok başından beri net yer değişimi. |B| > 0.05 ise f'nin B boyunca bileşeni
+  1.0 x (|B|-0.05), B'ye dik bileşeni 0.15 x (|B|-0.05) kadar sıfıra yaklaşır; |fw| ise (blok dönüşü - 0.05) kadar. Yeni blok başlar.
+- |fw| her ölçümde 0.05 x dt azalır. |f| > kor_yol veya |fw| > 1.0 rad: kilit.
+- 1.5 s'lik pencerede P = bildirilen yer değişimi, Q = ölçülen gövde hızının (iki ucun ortalaması, yön ile döndürülmüş) toplamı.
+  |P - Q| > 0.15 + 0.3 x max(|P|, |Q|): kilit.
+- Kilitliyken dur. Yalnız insan onayı açar (robotun yerine bakan kişi) ve bekçi sıfırdan başlar. Konum sıçrarsa f, fw ve pencere sıfırlanır.
+- Göremediği: baştan beri sabit kaymış konum, 15 dereceden küçük yön hatası, tutarlı biçimde uydurulmuş veri.
 "dur" iki türlüdür: tam_dur (eklemler de son hedefinde kalır) ve yalnız taban (hız kuralları durdurdu, kol oynayabilir).
 Ortak deneme vakaları: cekirdek/ortak_vakalar.json (girdi, beklenen karar, uygulanan komut).
 
-## Kayıt eki (v0.3)
+Robotun kendi zaman aşımı ŞARTTIR: program ölürse bu katman robotu durduramaz. Bağlantı ölçülen süreyi `zaman_asimi`
+olarak bildirir; bilinmiyorsa geçit açılırken uyarır.
+
+## Kayıt eki (v0.3, olay listesi v0.4)
 ozet = sha256(satırın "ozet" dışındaki hali; anahtarlar sıralı, boşluksuz, UTF-8, tam sayıya eşit ondalık tam sayı
 yazılır). İlk satırda onceki_ozet = 64 sıfır. Aynı anahtarı iki kez taşıyan satır geçersizdir.
 İsteğe bağlı alanlar (eski kayıtta yoktur): "tekrar" (yazılmayan aynı kararlı adım sayısı), "alarm" (robot komuta
 uymuyor), "eklem", "saat" (yerel, ISO), "oturum" (her açılışın ilk satırı: no, robot takma adı, model, yazilim,
 kural_ozet, onaylayan görevi; kişi adı değil), "olculen" {hiz, yon}, "sensor" {konum_yas, insan "var"/"yok",
-insan_yas, insan_sayisi, en_yakin}, "olay" (isaret, acil_dur, devam, kural_degisti + kural_ozet, kapanis).
+insan_yas, insan_sayisi, en_yakin}, "olay" (isaret, acil_dur, devam, kural_degisti + kural_ozet, konum_onayi, kapanis).
 Yazılmaz: ad, yüz, görüntü, insanların konumu.

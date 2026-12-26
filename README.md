@@ -14,22 +14,26 @@ Video (28 sn; solda sınır yok, sağda sınır açık): [robot-siniri-demo.mp4]
 - Yalnız **kendisinden geçen** komutu sınırlar. Kapalı robotun kendi kararını, üreticinin uygulamasını
   veya Bluetooth kumandasını göremez.
 - Durma mesafeleri robotun fren ve gecikme değerlerine dayanır. Buradakiler varsayımdır, ölçülmelidir.
+- **Kendisi kapanırsa robotu durduramaz.** Robotun, komut kesilince kendi kendine durması şarttır; ölçmeden bağlamayın.
+- Konumun donduğunu veya açıkça yanlış yönlü olduğunu yakalar. Baştan beri kaymış konumu ve sessizce kimseyi bulmayan
+  bir insan algılayıcıyı **yakalayamaz**.
 - Gücü kesmez, "kontrollü dur" komutu yollar. Robot bu komuta uymazsa yalnız alarm verebilir.
 
 ## Klasörler
 | Klasör | İçinde ne var | Durumu |
 |---|---|---|
 | [cekirdek/](cekirdek/OKU.md) | karar motoru, olay kaydı, ROS 2 ve Unitree bağlantıları, 3B benzetim | testleri geçiyor, gerçek robot yok |
-| [uygulama/](uygulama/OKU.md) | telefondan kural çizme sayfası (`robot-siniri.html`) | çekirdekle aynı kararları veriyor (20.426 karar karşılaştırıldı); gerçek robota bağlı değil |
+| [uygulama/](uygulama/OKU.md) | telefondan kural çizme sayfası (`robot-siniri.html`) | çekirdek 0.3.0 ile aynı kararları veriyor (20.426 karar); **0.4.0'a henüz uyarlanmadı**; gerçek robota bağlı değil |
 | [algilama/](algilama/OKU.md) | kamerayla insan algılama | yapay görüntüyle ölçüldü, güvenlik sensörü değil |
 | [cevirici/](cevirici/OKU.md) | aynı kuralları başka robot sistemlerinin biçimine çevirme | hiçbir hedef bütün kuralları almıyor, kaybolanı yazar |
 | [rapor/](rapor/OKU.md) | olay kaydından yazdırılabilir rapor | yalnız benzetim kayıtlarıyla denendi |
 | [dosya/](dosya/OKU.md) | çizilen plandan fuar güvenlik dosyası TASLAĞI | örnek hayali; yetkili uzman tamamlayıp imzalamadan kullanılmaz |
 | [ogren/](ogren/analiz/SINIRLAR.md) | hangi sınırlar gerekli, küçük AI denemesi, beceri taslakları | küçük AI gerçek modelle hiç çalışmadı |
-| [SPEC.md](SPEC.md) | kural dosyasının biçimi ve karar hesabı (v0.3) | |
+| [butun/](butun/OKU.md) | uygulama, çekirdek, kamera ve raporun birlikte denenmesi, bulunan açıklar | yalnız benzetim |
+| [SPEC.md](SPEC.md) | kural dosyasının biçimi ve karar hesabı (v0.4) | |
 
 ## Denemek için
-Windows'ta: Python 3.11 veya üstünü kur, `cekirdek/baslat.bat` dosyasına çift tıkla, robotu ok tuşlarıyla sür.
+Windows'ta: Python 3.11 ile 3.14 arası bir sürüm kur, `cekirdek/baslat.bat` dosyasına çift tıkla, robotu ok tuşlarıyla sür.
 Ayrıntı: [cekirdek/OKU.md](cekirdek/OKU.md). Sayılar: [cekirdek/SONUCLAR.md](cekirdek/SONUCLAR.md).
 
 ## Lisanslar
@@ -38,5 +42,6 @@ Başkasının olan parçalar kendi lisansıyla durur:
 - Unitree G1 modeli: BSD-3, `cekirdek/demo/robot/LICENSE`
 - YOLOX ve MediaPipe modelleri: Apache-2.0, [algilama/MODEL-LISANSI.md](algilama/MODEL-LISANSI.md). YOLOX'un eğitildiği
   COCO fotoğraflarının kendi koşulları **incelenmedi**; satıştan önce bir hukukçuya sorulmalı.
+- İnsan modelleri (Microsoft Rocketbox): MIT, `butun/insanlar/LISANS-Rocketbox-MIT.md`
 - Barlow yazı tipi: SIL OFL, `uygulama/kaynak/yazi/LISANS.txt` ve `algilama/robot_algilama/ekran/LISANS.txt`
 - VDA 5050 şemaları (MIT) ve Open-RMF örneği (Apache-2.0): `cevirici/testler/veri/KAYNAK.txt`

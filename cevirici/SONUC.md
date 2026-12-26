@@ -1,6 +1,6 @@
 # Tek kural dosyası birkaç markada bugün çalışıyor mu?
 
-**Kısmen.** Alan ve hız kuralları açık sistemlere taşınıyor. Saat ve kol kuralı hiçbirine taşınmıyor.
+**Kısmen.** Alan ve hız kuralları açık sistemlere taşınıyor. Saat, kol ve sorumlu bağlantısı kuralları hiçbirine taşınmıyor.
 Baktığımız insansı robotların hiçbirine çeviri dosyası üretemiyoruz; orada bizim geçit gerekiyor.
 
 Tarih: 25 Aralık 2026. Prototip, sertifikalı güvenlik ürünü değil. **Hiçbir şey gerçek robotta denenmedi.**
@@ -16,6 +16,14 @@ Tarih: 25 Aralık 2026. Prototip, sertifikalı güvenlik ürünü değil. **Hiç
 | Spot | zayıflıyor: süreli kutular | zayıflıyor | kayıp | kayıp | kayıp | Resmi mesaj tanımı |
 | temi | zayıflıyor: duvar çizgisi | zayıflıyor: 5 kademe | kayıp | kayıp | yok | Yalnız kaynak kod okundu |
 
+## Fikir için anlamı
+
+- Çeviri, geçidin **yerine geçmiyor**. En çok işe yaradığı yer, haritası olan tekerlekli robotlar.
+- Unitree G1 ve Go2'nin açık SDK'sında bölge ayarı yok. Bu ikisinde bütün kurallar geçit ister.
+- Saat ve kol kuralını, belgesini okuyabildiğimiz sistemlerin hiçbirinde ayar olarak bulamadık. İnsan mesafesi bazılarında var:
+  Nav2'de ayrı kamerayla, Pepper'da kısmen, MiR'da üreticinin uygulamasında. Yani "insan kuralı isteyen herkes geçide muhtaç" doğru olmaz.
+- **Sorumlu bağlantısı** kuralı (telefon susunca dur) sonradan eklendi. Altı çeviricinin hiçbirinde karşılığı yok, çevirici bunu "taşınmadı"
+  diye yazar. Aşağıdaki geniş tablodaki markalarda bu kural aranmadı.
 
 ## Gerçek denemenin yakaladığı hata
 

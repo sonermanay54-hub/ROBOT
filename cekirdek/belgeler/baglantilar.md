@@ -21,13 +21,21 @@ Yalnızca kendisinden geçen komutu sınırlar. Şunlar ayrı yollardır, burada
 
 Robot verilen komutla açıklanamayan bir hızda ya da dönüşte ise motor "alarm" yazar. Bu haber vermektir, engellemek değildir.
 
+## Robotun kendi zaman aşımı
+
+Program ölürse, bilgisayar kapanırsa ya da ağ koparsa bu katman robotu **durduramaz**. Robotun komut kesilince kendisi durması
+şarttır. Havada ölçün (`kill -9`), sonra bağlantıya yazın: `UnitreeG1(..., olculen_zaman_asimi=0.6)` ya da ROS 2'de
+`--zaman-asimi 0.6`. Yazılmazsa geçit açılırken uyarır; `gecit.uyarilar` içinde de durur. Uyarı yalnız haber verir, engellemez.
+
+`dur` ayrı bir istemciden gider: hız komutu yanıt beklerken takılırsa durdur düğmesi onu beklemez. Aynı ağ koptuysa ikisi de gitmez.
+
 ## Konum: odometriden mekana geçiş
 
 `MekanKaymasi(x, y, yon_derece)` zorunludur: odometrinin sıfır noktası mekanda nerede ve +x yönü
 mekanda kaç derece. Robotu bilinen bir noktaya, bilinen yöne koyup başlatarak ölçün.
 
 **Sınır:** kayma sabittir. Odometri yürüdükçe hata biriktirir; yasak alanlar da o kadar kayar ve
-yazılım bunu anlayamaz. Haritaya göre konum (AMCL, `map -> odom` tf dönüşümü) **desteklenmiyor**.
+yazılım yavaş biriken kaymayı anlayamaz (donmuş ya da açıkça yanlış yönlü konumu anlar, robotu kilitler). Haritaya göre konum (AMCL, `map -> odom` tf dönüşümü) **desteklenmiyor**.
 Uzun çalışmada düzenli olarak bilinen noktaya dönüp yeniden başlatmak ya da dışarıdan konum
 ölçmek gerekir. Odometri sıfırlanırsa (robot yeniden başlarsa) kayma da yeniden ölçülmelidir.
 
@@ -183,7 +191,7 @@ hiçbir yerde çağrılmaz (robot düşebilir).
 
 ### Ne sınandı
 
-25 Aralık 2026, `testler/test_baglanti.py`: **31 passed** (Python 3.13 ve 3.11; unitree_sdk2py 1.0.2, cyclonedds 11.1.1,
+26 Aralık 2026, `testler/test_baglanti.py`: **31 passed** (Python 3.13 ve 3.11; unitree_sdk2py 1.0.2, cyclonedds 11.1.1,
 hepsi PyPI'den). SDK kurulu değilse gerçek SDK isteyen 4 test atlanır, kalan 27 test çalışır.
 
 - Taklit SDK'nın imzaları `inspect` ile gerçeğiyle karşılaştırılıyor; kodun dayandığı SDK satırları da

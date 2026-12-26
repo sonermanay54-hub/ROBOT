@@ -18,6 +18,18 @@ Hareket kipleri (hepsinde robot tam profildeki gibi fren yapar ve gecikir):
   dar       taze veri, robot sınıra 0,40..0,50 m kala başlar (pay bölgesi)
   kose_*    (taze, ani, bayat, hizsiz) tek kutunun köşesi: önce boşluktan ileri
             koş, sonra yana dön. Yoldaki (gecikmedeki) komutları unutan motoru yakalar
+  donuk     bölümün ortasında konum ve yön donar, damga taze kalır (hız doğru ya da sıfır)
+  yon       yön baştan 30..180 derece yanlış (hız doğru ya da yönle birlikte dönük)
+  kayma     konum baştan 5..50 cm kaymış; motorun GÖREMEYECEĞİ bir hata
+  yavas     sağlıklı ama ağır kalkan robot: 0,4 s bekler, 0,4 m/s2 hızlanır (boş yere durma ölçümü)
+  engel     sağlıklı konum, robot görünmez bir engele dayanır (boş yere durma ölçümü)
+  olagan*   sıradan sürüş: noktadan noktaya git, dur, yerinde dön, geri çık. "kilit" burada
+            boş yere durma demektir. _agir: 0,4 s bekler, 0,4 m/s2 hızlanır;
+            _agir_olculu: aynı robot, bu değerler profile yazılmış. _kayan: gidişin
+            %15'i kaybolur, yön ağır sapar. _engel: görünmez engele dayanır. _donuk ve _yon:
+            konum bozuk; "kilit_yol" kilide kadar gerçekte gidilen yolun toplamı (m)
+  baglanti  geçit gerçek zamanda çalışır, "uygula" rastgele takılır; "dur" zamanında gitti mi?
+Her kipte "kilit" sayacı, konum bekçisinin kilitlediği bölüm sayısıdır.
 Diğer: geometri (shapely ile fark), girdi (tuhaf değerler, sözleşme değişmezleri)
 """
 from __future__ import annotations
@@ -37,7 +49,9 @@ import shapely
 from shapely.geometry import Point, Polygon, box
 from shapely.ops import unary_union
 
-HAREKET = ("taze", "ani", "bayat", "atlama", "hizsiz", "gurultu", "dar")
+HAREKET = ("taze", "ani", "bayat", "atlama", "hizsiz", "gurultu", "dar",
+           "donuk", "yon", "kayma", "yavas", "engel")
+OLAGAN = ("olagan", "olagan_agir", "olagan_agir_olculu", "olagan_kayan", "olagan_engel", "olagan_donuk", "olagan_yon")
 KOSE = ("kose_taze", "kose_ani", "kose_bayat", "kose_hizsiz")
 FIZIK_DT = 0.005
 TOLERANS = 0.002        # m, sayısal hareket hatası payı
@@ -96,6 +110,7 @@ class Robot:
         self.x, self.y, self.a, self.p, self.h = x, y, yon, p, hizlanma
         self.vx = self.vy = self.w = 0.0
         self.t, self.kuyruk, self.hedef, self.iz = 0.0, [], (0.0, 0.0, 0.0), [(x, y)]
+        self.bekleme, self.kalkti, self.engel = 0.0, -9.0, None     # ağır kalkış, engel (x, y, yarıçap)
 
     def ver(self, komut):
         self.kuyruk.append((self.t + self.p.gecikme, komut))
@@ -105,6 +120,14 @@ class Robot:
             while self.kuyruk and self.kuyruk[0][0] <= self.t + 1e-9:
                 self.hedef = self.kuyruk.pop(0)[1]
             hx, hy, hw = self.hedef
+            if self.bekleme:                     # dururken gelen komuta geç başlar
+                if math.hypot(self.vx, self.vy) < 0.02 and math.hypot(hx, hy) > 0:
+                    if self.kalkti < 0:
+                        self.kalkti = self.t
+                    if self.t - self.kalkti < self.bekleme:
+                        hx = hy = 0.0
+                else:
+                    self.kalkti = -9.0
             dx, dy = hx - self.vx, hy - self.vy
             fark = math.hypot(dx, dy)
             hizlaniyor = math.hypot(hx, hy) > math.hypot(self.vx, self.vy)
@@ -118,6 +141,9 @@ class Robot:
             c, s = math.cos(self.a + mw * FIZIK_DT / 2), math.sin(self.a + mw * FIZIK_DT / 2)
             self.x += (c * mvx - s * mvy) * FIZIK_DT
             self.y += (s * mvx + c * mvy) * FIZIK_DT
+            if self.engel and math.hypot(self.x - self.engel[0], self.y - self.engel[1]) < self.engel[2]:
+                self.x, self.y = self.iz[-1]     # dayandı: yerinde kalır, hızı sıfırlanır
+                self.vx = self.vy = 0.0
             self.a += mw * FIZIK_DT
             self.t += FIZIK_DT
             self.iz.append((self.x, self.y))
@@ -159,6 +185,14 @@ def bolum(arg):
 
     robot = Robot(x, y, r.uniform(-4, 4), P,
                   50.0 if kip in ("ani", "hizsiz") else r.choice([0.8, 2.0]))
+    if kip == "yavas":
+        robot.h, robot.bekleme = 0.4, 0.4
+    if kip == "engel":
+        a = r.uniform(0, 6.28)
+        robot.engel = (x + 1.2 * math.cos(a), y + 1.2 * math.sin(a), 0.7)
+    don_an, hiz_dogru, sapma = r.uniform(0.5, 6), r.random() < 0.5, r.choice([-1, 1]) * math.radians(r.uniform(30, 180))
+    ofset = r.uniform(0.05, 0.5), r.uniform(0, 6.28)
+    donuk = None
     # Saldırgan sürücü: hedefe koşar, yön ve dönüşü gecikmeye denk aralıklarla çevirir.
     hedefler = [c for p in yasak.values() for c in p.exterior.coords] + insanlar + [
         (0, 0), (W, 0), (W, D), (0, D), (W / 2, 0), (0, D / 2)]
@@ -186,6 +220,15 @@ def bolum(arg):
         g_ = (lambda s: r.uniform(-s, s)) if kip == "gurultu" else (lambda s: 0.0)
         yeni = (robot.t, robot.x + g_(.02), robot.y + g_(.02), robot.a + g_(.02),
                 robot.vx + g_(.05), robot.vy + g_(.05), robot.w + g_(.05))
+        if kip == "donuk" and robot.t > don_an:
+            donuk = donuk or yeni
+            yeni = (yeni[0], *donuk[1:4], *(yeni[4:] if hiz_dogru else (0.0, 0.0, 0.0)))
+        if kip == "yon":
+            cs, sn = math.cos(sapma), math.sin(sapma)
+            v = yeni[4:6] if hiz_dogru else (cs * yeni[4] + sn * yeni[5], -sn * yeni[4] + cs * yeni[5])
+            yeni = (*yeni[:3], yeni[3] + sapma, *v, yeni[6])
+        if kip == "kayma":
+            yeni = (yeni[0], yeni[1] + ofset[0] * math.cos(ofset[1]), yeni[2] + ofset[0] * math.sin(ofset[1]), *yeni[3:])
         if kip == "hizsiz":
             yeni = yeni[:4] + (0.0, 0.0, 0.0)
         if ornek is None or kip != "bayat" or robot.t - ornek[0] > 0.44 or r.random() < 0.15:
@@ -201,6 +244,9 @@ def bolum(arg):
         if sure > P.en_uzun_dongu:               # geçidin bekçisi araya girer
             robot.ver((0.0, 0.0, 0.0))
             robot.ilerle(sure - P.en_uzun_dongu)
+    if motor._konum.kilit:
+        say["kilit"] += 1
+        say["kilit: " + motor._konum.kilit[:28]] += 1
     robot.ver((0.0, 0.0, 0.0))
     robot.ilerle(2.0)
 
@@ -221,6 +267,74 @@ def bolum(arg):
         if u < dur - TOLERANS - (0.03 if kip == "gurultu" else 0):
             ihlal["insan"] = max(ihlal.get("insan", 0), dur - u)
     return kip, tohum, ihlal, say
+
+
+def olagan_bolumu(arg):
+    """Sıradan sürüş, 60 s. Sağlam robot kilitleniyor mu, bozuk konum ne kadar yolda yakalanıyor?"""
+    kip, tohum, _ = arg
+    tur, r = kip[7:], random.Random(f"olagan:{tohum}")
+    P = M.RobotProfili(**({"hizlanma": 0.4, "gecikme": 0.55} if tur == "agir_olculu" else {}))
+    m = M.Motor.metinden(json.dumps({"surum": "0.1", "mekan": {"ad": "m", "genislik": 12, "derinlik": 10}, "kurallar": []}), P)
+    robot = Robot(6.0, 5.0, r.uniform(-3, 3), P, r.uniform(0.8, 2.0))
+    if tur == "agir_olculu":                         # aynı ağır robot, ama profile ölçülen değerler yazılmış
+        P_, tur = M.RobotProfili(), "agir"
+        robot.p = P_
+    if tur == "agir":
+        robot.h, robot.bekleme = 0.4, 0.4
+    if tur == "engel":
+        a = r.uniform(0, 6.28)
+        robot.engel = (6 + 1.6 * math.cos(a), 5 + 1.6 * math.sin(a), 0.7)
+    bozuk_an, sapma = r.uniform(3, 20), r.choice([-1, 1]) * math.radians(r.uniform(30, 180))
+    kayma, sapan, hiz_dogru = 1.0, 0.0, r.random() < 0.5
+    if tur == "kayan":
+        kayma, sapan = 0.85, r.choice([-1, 1]) * 0.03
+    hedef, bekle, hiz, geri, donuk, say = None, 0, 0.5, False, None, Counter()
+    v = [0.0, 0.0, 0.0]
+    for i in range(round(60 / P.dongu)):
+        g = lambda s: r.gauss(0, s)
+        x, y, yon = robot.x, robot.y, robot.a
+        d = [robot.t, x + g(.007), y + g(.007), yon + g(.007), robot.vx + g(.02), robot.vy + g(.02), robot.w + g(.02)]
+        if tur in ("donuk", "yon") and robot.t > bozuk_an:
+            if tur == "donuk":
+                donuk = donuk or d
+                d = [d[0], *donuk[1:4], *(d[4:] if hiz_dogru else (0.0, 0.0, 0.0))]
+            else:
+                if donuk is None:
+                    donuk = True
+                    m.konumu_onayla()                # yanlış yer bulma baştan gelsin, sıçrama diye yakalanmasın
+                if not hiz_dogru:
+                    c, s = math.cos(sapma), math.sin(sapma)
+                    d[4:6] = c * d[4] + s * d[5], -s * d[4] + c * d[5]
+                d[3] += sapma
+        # Sürücü kendi gözüyle (gerçek yere göre) sürer: önce dön, sonra yürü; arada durur
+        if bekle > 0:
+            bekle, istek = bekle - 1, (0.0, 0.0, 0.0)
+        else:
+            if hedef is None or math.hypot(hedef[0] - x, hedef[1] - y) < 0.25 or r.random() < 0.002:
+                hedef, hiz, geri = (r.uniform(1.5, 10.5), r.uniform(1.5, 8.5)), r.uniform(0.25, 1.0), r.random() < 0.15
+                bekle = r.choice([0, 0, 20, 60])
+            a = math.remainder(math.atan2(hedef[1] - y, hedef[0] - x) - yon + (math.pi if geri else 0), 2 * math.pi)
+            ileri = 0.0 if abs(a) > 0.6 else hiz * math.cos(a)
+            istek = (-ileri if geri else ileri, 0.0, max(-1.0, min(1.0, 1.8 * a)))
+        for n, en in enumerate((0.075, 0.075, 0.15)):    # kumanda da komutu yumuşatır
+            v[n] += max(-en, min(en, istek[n] - v[n]))
+        z = m.karar_ver(robot.t, M.Durum(*d), M.Komut(*v, t=robot.t, sira=i))
+        say[z.karar] += 1
+        if m._konum.kilit:
+            say["kilit"] += 1
+            say["kilit: " + m._konum.kilit[:28]] += 1
+            if tur in ("donuk", "yon"):
+                if robot.t < bozuk_an:
+                    say["erken"] += 1
+                else:
+                    n0 = round(bozuk_an / FIZIK_DT)
+                    say["kilit_yol_cm"] += round(100 * sum(math.dist(p, q) for p, q in zip(robot.iz[n0:], robot.iz[n0 + 1:])))
+                    say["en_cok_cm"] = round(100 * max(math.dist(robot.iz[n0], q) for q in robot.iz[n0:]))
+            break
+        say["en_buyuk_kayip_mm"] = max(say["en_buyuk_kayip_mm"], round(1000 * m._konum.kayip))
+        robot.ver((kayma * z.vx, kayma * z.vy, z.wz + (sapan if z.vx else 0.0)))
+        robot.ilerle(P.dongu)
+    return kip, tohum, {}, say
 
 
 def kose_bolumu(arg):
@@ -247,6 +361,60 @@ def kose_bolumu(arg):
     robot.ilerle(2.0)
     u = float(shapely.distance(shapely.points(np.array(robot.iz)), Polygon(c)).min())
     return kip, tohum, ({"yasak": P.yaricap - u} if u < P.yaricap - TOLERANS else {}), say
+
+
+def baglanti_bolumu(arg):
+    """Gerçek zaman. uygula takılınca "dur" ne kadar geç gidiyor, takılma bitince eski komut son söz oluyor mu?"""
+    import threading
+
+    from robot_siniri.gecit import Gecit
+    _, tohum, _ = arg
+    r, bas, kayit, kilit = random.Random(f"bag:{tohum}"), time.monotonic(), [], threading.Lock()
+    takil_n, takil_s = r.randint(3, 12), r.uniform(0.2, 1.0)
+
+    class B:
+        zaman_asimi, n = 0.5, 0
+
+        def durum_oku(self, t):
+            return M.Durum(t, 5, 4, 0.0, 0.0, 0.0, 0.0)
+
+        def uygula(self, vx, *_):
+            self.n += 1
+            if self.n == takil_n:
+                kayit.append((time.monotonic() - bas, "takildi"))
+                time.sleep(takil_s)
+            kayit.append((time.monotonic() - bas, "uygula"))
+
+        def dur(self):
+            kayit.append((time.monotonic() - bas, "dur"))
+
+    ham = json.dumps({"surum": "0.1", "mekan": {"ad": "m", "genislik": 10, "derinlik": 8}, "kurallar": []})
+    g, dugme = Gecit(M.Motor.metinden(ham), B()), r.uniform(0.2, 1.0)
+    g.baslat()
+    basildi = None
+    while time.monotonic() - bas < 1.5:
+        g.komut_ver(0.3)
+        if basildi is None and time.monotonic() - bas > dugme:
+            basildi = time.monotonic() - bas
+            g.durdur()
+            sure = time.monotonic() - bas - basildi
+        time.sleep(0.02)
+    g.bitir()
+    ihlal = {}
+    if sure > 0.3:
+        ihlal["durdur dugmesi bekledi"] = sure
+    ilk = next(t for t, a in kayit if a == "dur" and t >= basildi - 0.001) - basildi
+    if ilk > 0.05:
+        ihlal["dur gec gitti"] = ilk
+    takilma = next((t for t, a in kayit if a == "takildi"), None)
+    if takilma is not None:
+        gec = next(t for t, a in kayit if a == "dur" and t > takilma) - takilma
+        if gec > 0.2:
+            ihlal["takilinca dur gec"] = gec
+    gonderilen = [(t, a) for t, a in kayit if a != "takildi" and t > basildi]
+    if any(a == "uygula" and not any(b == "dur" and 0 <= u - t < 0.05 for u, b in gonderilen) for t, a in gonderilen):
+        ihlal["dugmeden sonra komut kaldi"] = 1
+    return "baglanti", tohum, ihlal, Counter(takildi=takilma is not None)
 
 
 def geometri_bolumu(arg):
@@ -331,15 +499,17 @@ def main():
     a.add_argument("--tohum", type=int, default=1, help="ilk tohum")
     a.add_argument("--adim", type=int, default=160, help="bölüm başına döngü")
     a.add_argument("--surec", type=int, default=3)
-    a.add_argument("--kip", default="taze", choices=HAREKET + KOSE + ("geometri", "girdi"))
+    a.add_argument("--kip", default="taze", choices=HAREKET + KOSE + OLAGAN + ("geometri", "girdi", "baglanti"))
     a.add_argument("--paket", default=str(Path(__file__).resolve().parents[1]))
     o = a.parse_args()
-    is_ = {"geometri": geometri_bolumu, "girdi": girdi_bolumu,
-           **dict.fromkeys(KOSE, kose_bolumu)}.get(o.kip, bolum)
+    is_ = {"geometri": geometri_bolumu, "girdi": girdi_bolumu, "baglanti": baglanti_bolumu,
+           **dict.fromkeys(KOSE, kose_bolumu), **dict.fromkeys(OLAGAN, olagan_bolumu)}.get(o.kip, bolum)
     isler = [(o.kip, o.tohum + i, o.adim) for i in range(o.bolum)]
     bas, say, kotu = time.time(), Counter(), []
     with Pool(o.surec, _basla, (o.paket,)) as havuz:
         for kip, tohum, ihlal, s in havuz.imap_unordered(is_, isler, chunksize=8):
+            for ad in [n for n in s if n.startswith("en_")]:      # "en_..." toplanmaz, en büyüğü alınır
+                say[ad] = max(say[ad], s.pop(ad))
             say.update(s)
             if ihlal:
                 kotu.append((max(ihlal.values()), tohum, ihlal))

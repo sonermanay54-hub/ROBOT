@@ -20,12 +20,16 @@ def main():
     a.add_argument("--islemci", action="store_true", help="ekran kartını kullanma")
     a.add_argument("--kapi", type=int, default=8765)
     a.add_argument("--tarayici-acma", action="store_true")
+    a.add_argument("dosya", nargs="?", help="baslat.bat üstüne bırakılan kurallar.json")
     a = a.parse_args()
+    kural = a.kurallar or a.dosya
+    if kural and not Path(kural).is_file():
+        sys.exit(f"Kural dosyası bulunamadı: {kural}")
     kamera = int(a.kamera) if a.kamera.isdigit() else a.kamera
     print("Model yükleniyor...")
     try:
         alg = YoloxAlgilayici(a.model, esik=a.esik, islemci=a.islemci)
-        e = Ekran(alg, kamera, a.kurulum, a.kurallar, a.kapi)
+        e = Ekran(alg, kamera, a.kurulum, kural, a.kapi)
     except (AlgilayiciHatasi, OSError, ValueError) as h:
         sys.exit(f"Başlatılamadı: {h}")
     if alg.uyari:

@@ -8,6 +8,7 @@ import time
 import cv2
 import numpy as np
 
+cv2.utils.logging.setLogLevel(0)      # kamera yokken İngilizce hata satırları akmasın; durum ekranda Türkçe yazar
 KOPUK_SN = 0.5          # bu kadar yeni kare gelmezse "kamera koptu"
 
 
@@ -39,6 +40,7 @@ class Kamera:
         self._kare, self._t, self._sira = None, None, 0
         self._degisim = self._varis = None      # son farklı karenin ve son karenin anı
         self.neden = "Kamera açılıyor"
+        self._onceki, self._taze = None, 99     # açılıştan beri gelen FARKLI kare sayısı
         self._bitti = threading.Event()
         self._ip = threading.Thread(target=self._dongu, daemon=True)
 
@@ -73,7 +75,7 @@ class Kamera:
                     ara = 0.0
                     if not isinstance(self.kaynak, int):       # video dosyası: kendi hızında oynat
                         ara = 1.0 / (c.get(cv2.CAP_PROP_FPS) or 30)
-                    onceki = None
+                    self._taze = 0 if self._onceki is not None else 99
                     while not self._bitti.is_set():
                         bas = self.saat()
                         tamam, kare = c.read()
@@ -81,15 +83,21 @@ class Kamera:
                         if not tamam or kare is None:
                             self.neden = "Kamera koptu"
                             break
+                        farkli = (self._onceki is None or kare.shape != self._onceki.shape
+                                  or not np.array_equal(kare, self._onceki))
+                        self._onceki = kare
+                        self._taze += farkli
+                        if self._taze < 5:          # yeniden bağlandı: bekletilmiş eski kareye güvenme
+                            self.neden = "Kamera yeniden bağlandı, yeni görüntü bekleniyor"
+                            continue
                         with self._kilit:
-                            if onceki is None or kare.shape != onceki.shape or not np.array_equal(kare, onceki):
+                            if farkli:
                                 self._degisim = simdi
                             self._varis = simdi
                             # Aynı kare yeniden gelirse zamanı tazelenmez: donuk görüntü hemen eskir.
                             self._kare, self._t, self._sira = kare, self._degisim - self.gecikme, self._sira + 1
                             self.neden = None
                             self._kilit.notify_all()
-                        onceki = kare
                         if ara:
                             self._bitti.wait(max(0.0, ara - (self.saat() - bas)))
             except Exception as h:      # noqa: BLE001 - sürücü hatası da kopmadır
