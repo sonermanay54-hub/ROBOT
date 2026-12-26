@@ -15,8 +15,9 @@ Video (28 sn; solda sınır yok, sağda sınır açık): [robot-siniri-demo.mp4]
   veya Bluetooth kumandasını göremez.
 - Durma mesafeleri robotun fren ve gecikme değerlerine dayanır. Buradakiler varsayımdır, ölçülmelidir.
 - **Kendisi kapanırsa robotu durduramaz.** Robotun, komut kesilince kendi kendine durması şarttır; ölçmeden bağlamayın.
-- Konumun donduğunu veya açıkça yanlış yönlü olduğunu yakalar. Baştan beri kaymış konumu ve sessizce kimseyi bulmayan
-  bir insan algılayıcıyı **yakalayamaz**.
+- Tek konum kaynağıyla yalnız donan konumu güvenilir yakalar. Kaymış, geç gelen ya da yönü yanlış konum için bağımsız ikinci
+  bir kaynak gerekir ([tablo](cekirdek/OKU.md)); iki kaynak aynı hatayı yaparsa **hiçbir şey görmez**. Sessizce kimseyi bulmayan
+  bir insan algılayıcıyı da **yakalayamaz**.
 - Gücü kesmez, "kontrollü dur" komutu yollar. Robot bu komuta uymazsa yalnız alarm verebilir.
 
 ## Klasörler
