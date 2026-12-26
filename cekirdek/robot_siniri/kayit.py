@@ -150,6 +150,8 @@ class Kayit:
                             "yon": d.yon},
                 "sensor": {
                     "konum_yas": t - d.t,
+                    "konum_kaynagi": 1 if d.ikinci is None else 2,
+                    **({} if d.ikinci is None else {"ikinci_yas": t - d.ikinci.t}),
                     "insan": "yok" if kisiler is None else "var",      # algılama çalışıyor mu
                     "insan_yas": None if d.insan_t is None else t - d.insan_t,
                     "insan_sayisi": None if kisiler is None else len(kisiler),

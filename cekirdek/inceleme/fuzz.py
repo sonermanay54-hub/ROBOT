@@ -26,7 +26,7 @@ Hareket kipleri (hepsinde robot tam profildeki gibi fren yapar ve gecikir):
   olagan*   sıradan sürüş: noktadan noktaya git, dur, yerinde dön, geri çık. "kilit" burada
             boş yere durma demektir. _agir: 0,4 s bekler, 0,4 m/s2 hızlanır;
             _agir_olculu: aynı robot, bu değerler profile yazılmış. _kayan: gidişin
-            %15'i kaybolur, yön ağır sapar. _engel: görünmez engele dayanır. _donuk ve _yon:
+            %15'i kaybolur, yön ağır sapar. _yan: yön 3 derece yanlış. _iki: yanında kayan odometri (_kotu: %5). _engel: görünmez engele dayanır. _donuk ve _yon:
             konum bozuk; "kilit_yol" kilide kadar gerçekte gidilen yolun toplamı (m)
   donma     robot rastgele açıyla bir kenara veya yasak alana dosdoğru sürülür; konum yolda, ölçüm
             bloğunun rastgele bir anında donar (hız doğru, sıfır ya da son değerinde). Yalnız robotun
@@ -34,6 +34,7 @@ Hareket kipleri (hepsinde robot tam profildeki gibi fren yapar ve gecikir):
   yer_donma duvar dibi, köşe, dar geçit, yasak ve izinli alan, insan yanı: konum herhangi bir anda donar
             (yön de donabilir; hız doğru, sıfır ya da son değerinde; donan yer 5 mm titreyebilir; veri 0,2 s'ye kadar eski olabilir); düz, dönerek, dur kalk, zikzak, rastgele sürüş
   yer_saglam  aynı sahnelerde sağlam konum: sınırdan uzağa giden robot boş yere duruyor mu?
+  tek_*, iki_*  konum kaynağı bozuk (ARIZA listesi); tek kaynakla ya da yanında kayan odometriyle
   baglanti  geçit gerçek zamanda çalışır, "uygula" rastgele takılır; "dur" zamanında gitti mi?
 Her kipte "kilit" sayacı, konum bekçisinin kilitlediği bölüm sayısıdır.
 Diğer: geometri (shapely ile fark), girdi (tuhaf değerler, sözleşme değişmezleri)
@@ -57,7 +58,7 @@ from shapely.ops import unary_union
 
 HAREKET = ("taze", "ani", "bayat", "atlama", "hizsiz", "gurultu", "dar",
            "donuk", "yon", "kayma", "yavas", "engel")
-OLAGAN = ("olagan", "olagan_agir", "olagan_agir_olculu", "olagan_kayan", "olagan_engel", "olagan_donuk", "olagan_yon")
+OLAGAN = ("olagan", "olagan_yan", "olagan_iki", "olagan_iki_kotu", "olagan_agir", "olagan_agir_olculu", "olagan_kayan", "olagan_engel", "olagan_donuk", "olagan_yon")
 KOSE = ("kose_taze", "kose_ani", "kose_bayat", "kose_hizsiz")
 FIZIK_DT = 0.005
 TOLERANS = 0.002        # m, sayısal hareket hatası payı
@@ -275,6 +276,83 @@ def bolum(arg):
     return kip, tohum, ihlal, say
 
 
+class Odometri:
+    """İkinci kaynak: gerçek hareketi ölçek hatası ve biriken yön kaymasıyla toplar. kotu: hata tavanı
+    (0.02 = metrede en çok 2 cm ve 0,01 rad; dönüşte %2)."""
+
+    def __init__(self, robot, r, kotu):
+        self.s, self.r = robot, r
+        self.olcek, self.yonk, self.donk = 1 + r.uniform(-kotu, kotu), r.uniform(-kotu, kotu) / 2, 1 + r.uniform(-kotu, kotu)
+        self.son, self.yer = (robot.x, robot.y, robot.a), [robot.x, robot.y, robot.a]
+
+    def oku(self):
+        x, y, a = self.s.x, self.s.y, self.s.a
+        dx, dy, da = x - self.son[0], y - self.son[1], a - self.son[2]
+        self.son = (x, y, a)
+        k, yol = self.yer[2] - a + da / 2, math.hypot(dx, dy)
+        self.yer[0] += self.olcek * (math.cos(k) * dx - math.sin(k) * dy)
+        self.yer[1] += self.olcek * (math.sin(k) * dx + math.cos(k) * dy)
+        self.yer[2] += self.donk * da + self.yonk * yol
+        g = lambda: self.r.gauss(0, 0.003)
+        return M.IkinciKonum(self.s.t, self.yer[0] + g(), self.yer[1] + g(), self.yer[2] + g())
+
+
+ARIZA = ("saglam", "eksen", "titrer", "gecikir", "gecikir_cok", "kayik", "kayik_az", "yon_az", "yon_cok", "az_gosterir", "surunur")
+
+ARIZALAR = tuple(f"{k}_{a}" for k in ("tek", "iki") for a in ARIZA) + ("iki_kayik_ortak",)     # ortak: ikinci kaynak da aynı kaymış yerden başlıyor
+
+
+def ariza_bolumu(arg):
+    """kip: tek_<arıza> ya da iki_<arıza>. Birinci konum kaynağı bozuk; ikinci ya yok ya da kayan odometri."""
+    kip, tohum, _ = arg
+    kac, ariza = kip.split("_", 1)
+    r, P, say = random.Random(f"ariza:{tohum}"), M.RobotProfili(ikinci_gerekli=kac == "iki"), Counter()
+    while True:
+        ad, ham, insanlar, x, y, acik = yer_kur(r)
+        m = M.Motor.metinden(ham, P)
+        if m.kural_ozeti is not None and min(acik([(x, y)]).values()) > 0.1:
+            break
+    robot = Robot(x, y, r.uniform(-3, 3), P, r.uniform(1.0, P.hizlanma))
+    odo = Odometri(robot, r, 0.02) if kac == "iki" else None
+    an, eks, isaret, yonu = r.uniform(0.3, 4), r.randrange(2), r.choice([-1, 1]), r.uniform(-3.2, 3.2)
+    kom = [(r.uniform(-1, 1), 0 if r.random() < .5 else r.uniform(-.8, .8), 0 if r.random() < .4 else r.uniform(-1.2, 1.2)) for _ in range(4)]
+    par, don, gec = r.randint(10, 80), None, []
+    buyuk = {"kayik": r.uniform(.3, .6), "kayik_az": r.uniform(.05, .3), "yon_az": math.radians(r.uniform(5, 25)),
+             "kayik_ortak": r.uniform(.3, .6), "yon_cok": math.radians(r.uniform(30, 180)), "az_gosterir": r.uniform(0, .8), "surunur": r.uniform(.05, .3)}.get(ariza, 0)
+    if ariza == "kayik_ortak":
+        odo.yer = [robot.x + buyuk * math.cos(yonu), robot.y + buyuk * math.sin(yonu), robot.a]
+    for i in range(240):
+        d = (robot.x, robot.y, robot.a, robot.vx, robot.vy, robot.w)
+        gec.append(d)
+        if robot.t >= an and ariza in ("eksen", "titrer", "gecikir", "gecikir_cok", "az_gosterir", "surunur"):
+            don = don or (robot.t, d)
+            d0 = don[1]
+            if ariza == "eksen":
+                d = (*(d0[n] if n == eks else d[n] for n in (0, 1)), *d[2:])
+            if ariza == "titrer":
+                d = (d0[0] + r.gauss(0, .03), d0[1] + r.gauss(0, .03), d0[2], 0.0, 0.0, 0.0)
+            if ariza.startswith("gecikir"):
+                d = gec[max(0, i - (10 if ariza == "gecikir" else 20))]
+            if ariza == "az_gosterir":
+                d = (*(d0[n] + buyuk * (d[n] - d0[n]) for n in (0, 1)), d[2], buyuk * d[3], buyuk * d[4], d[5])
+            if ariza == "surunur":                   # konum yavaşça başka yöne akıyor
+                q = buyuk * (robot.t - don[0])
+                d = (d[0] + q * math.cos(yonu), d[1] + q * math.sin(yonu), *d[2:])
+        if ariza.startswith("kayik"):
+            d = (d[0] + buyuk * math.cos(yonu), d[1] + buyuk * math.sin(yonu), *d[2:])
+        if ariza.startswith("yon"):
+            d = (*d[:2], d[2] + isaret * buyuk, *d[3:])
+        z = m.karar_ver(robot.t, M.Durum(robot.t, *d, insanlar=tuple(M.Insan(p, q, 0.0) for p, q in insanlar), insan_t=robot.t,
+                                         ikinci=odo and odo.oku()), M.Komut(*map(float, kom[i // par % 4]), t=robot.t, sira=i))
+        say[z.karar] += 1
+        robot.ver((z.vx, z.vy, z.wz))
+        robot.ilerle(P.dongu)
+    say["kilit"] += bool(m._konum.kilit or m._ikinci.kilit)
+    robot.ver((0.0, 0.0, 0.0))
+    robot.ilerle(2.0)
+    return kip, tohum, {f"{ad}: {n}": -v for n, v in acik(robot.iz).items() if v < -TOLERANS}, say
+
+
 def olagan_bolumu(arg):
     """Sıradan sürüş, 60 s. Sağlam robot kilitleniyor mu, bozuk konum ne kadar yolda yakalanıyor?"""
     kip, tohum, _ = arg
@@ -292,6 +370,11 @@ def olagan_bolumu(arg):
         robot.engel = (6 + 1.6 * math.cos(a), 5 + 1.6 * math.sin(a), 0.7)
     bozuk_an, sapma = r.uniform(3, 20), r.choice([-1, 1]) * math.radians(r.uniform(30, 180))
     kayma, sapan, hiz_dogru = 1.0, 0.0, r.random() < 0.5
+    odo, yan = None, 0.0
+    if tur in ("iki", "iki_kotu"):
+        odo = Odometri(robot, r, 0.02 if tur == "iki" else 0.05)
+    if tur == "yan":
+        yan = r.choice([-1, 1]) * math.radians(3)
     if tur == "kayan":
         kayma, sapan = 0.85, r.choice([-1, 1]) * 0.03
     hedef, bekle, hiz, geri, donuk, say = None, 0, 0.5, False, None, Counter()
@@ -324,8 +407,12 @@ def olagan_bolumu(arg):
             istek = (-ileri if geri else ileri, 0.0, max(-1.0, min(1.0, 1.8 * a)))
         for n, en in enumerate((0.075, 0.075, 0.15)):    # kumanda da komutu yumuşatır
             v[n] += max(-en, min(en, istek[n] - v[n]))
-        z = m.karar_ver(robot.t, M.Durum(*d), M.Komut(*v, t=robot.t, sira=i))
+        d[3] += yan
+        z = m.karar_ver(robot.t, M.Durum(*d, ikinci=odo and odo.oku()), M.Komut(*v, t=robot.t, sira=i))
         say[z.karar] += 1
+        if m._ikinci.kilit:
+            say["kilit_ikinci"] += 1
+            break
         if m._konum.kilit:
             say["kilit"] += 1
             say["kilit: " + m._konum.kilit[:28]] += 1
@@ -660,11 +747,11 @@ def main():
     a.add_argument("--tohum", type=int, default=1, help="ilk tohum")
     a.add_argument("--adim", type=int, default=160, help="bölüm başına döngü")
     a.add_argument("--surec", type=int, default=3)
-    a.add_argument("--kip", default="taze", choices=HAREKET + KOSE + OLAGAN + ("geometri", "girdi", "baglanti", "donma", "yer_donma", "yer_saglam"))
+    a.add_argument("--kip", default="taze", choices=HAREKET + KOSE + OLAGAN + ("geometri", "girdi", "baglanti", "donma", "yer_donma", "yer_saglam") + ARIZALAR)
     a.add_argument("--paket", default=str(Path(__file__).resolve().parents[1]))
     o = a.parse_args()
     is_ = {"geometri": geometri_bolumu, "girdi": girdi_bolumu, "baglanti": baglanti_bolumu, "donma": donma_bolumu, "yer_donma": yer_donma_bolumu, "yer_saglam": yer_donma_bolumu,
-           **dict.fromkeys(KOSE, kose_bolumu), **dict.fromkeys(OLAGAN, olagan_bolumu)}.get(o.kip, bolum)
+           **dict.fromkeys(KOSE, kose_bolumu), **dict.fromkeys(OLAGAN, olagan_bolumu), **dict.fromkeys(ARIZALAR, ariza_bolumu)}.get(o.kip, bolum)
     isler = [(o.kip, o.tohum + i, o.adim) for i in range(o.bolum)]
     bas, say, kotu = time.time(), Counter(), []
     with Pool(o.surec, _basla, (o.paket,)) as havuz:

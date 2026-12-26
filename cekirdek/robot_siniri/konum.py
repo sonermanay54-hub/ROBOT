@@ -3,17 +3,16 @@
 Donmuş ya da yönü yanlış bir konum, zaman damgası taze olduğu için "yeni" görünür. Motor
 ona güvenirse robotu yasak alana veya insanın üstüne sürebilir. Bir varsayım, iki denetim var:
 
-  0. Donma adayı: konum donmuşsa robot nerede? Bildirilen yerin en son 5 cm değiştiği noktadan beri örnek
-     robotun gittiği yer. Motor her sınırı HEM bildirilen yere HEM bu adaya göre korur; robot bir duvarın
-     dibinde donsa da öbür duvara yürüyemez. Görülmeden gidilen yolun uzunluğu da bütçeyle sınırlı.
-  1. Kör yol: izin verdiğimiz komutlara uyan örnek bir robotun olacağı yer ile bildirilen
-     yer arasındaki fark (metre). Robot göründüğü yerden bu kadar uzakta olabilir. Sınır
-     payına eklenir; `kor_yol` değerini aşarsa kilit. Robot gerçekten ilerledikçe fark
-     silinir: yavaş, hafif kayan veya ağır kalkan robot boş yere kilitlenmesin.
+  1. Kör yol: izin verdiğimiz komutlara uyan örnek bir robotun olacağı yer ile bildirilen yer
+     arasındaki fark (metre). Sınır payına eklenir; `kor_yol` değerini aşarsa kilit. Bildirilen yer
+     gerçekten ilerledikçe (titreme sayılmaz) fark YALNIZ o doğrultuda silinir: tek eksen donmuş olabilir.
+  0. Donma adayı: bildirilen yer + bu fark, yani konum donmuşsa robotun olduğu yer. Motor her sınırı HEM
+     bildirilen yere HEM adaya göre korur; robot bir duvarın dibinde donsa da öbür duvara yürüyemez.
+     Görülmeden gidilen yolun uzunluğu da bütçeyle sınırlı.
   2. Ölçülen hız ile konum değişimi, yön dahil, birbirini tutuyor mu? Tutmazsa kilit.
 
-Göremediği: sabit kaymış konum (harita 30 cm yana kaymış gibi), küçük yön hatası ve
-robotu komutun ima ettiği gibi gösteren, tutarlı biçimde yanlış veri.
+Göremediği: sabit kaymış konum (harita 30 cm yana kaymış gibi), geç gelen konum, küçük yön hatası ve
+robotu komutun ima ettiği gibi gösteren, tutarlı biçimde yanlış veri. Bunların çoğu için bağımsız bir ikinci kaynak gerekir (IkinciKaynak).
 """
 from __future__ import annotations
 
@@ -22,10 +21,13 @@ from collections import deque
 
 BLOK = 0.5              # s, silme bu aralıktaki net yola göre yapılır (gürültü yol sayılmasın)
 SILME_BOY = 1.0         # her metre gerçek ilerleme, gidiş yönündeki farkın bu kadarını siler (gecikme, kayma)
-SILME_EN = 0.15         # yana doğru farkın bu kadarını siler (yanlış yön yana doğru fark biriktirir)
+SILME_EN = 0.06         # yana doğru farkın bu kadarını siler (yanlış yön yana doğru fark biriktirir)
 PENCERE = 1.5           # s
 OLCUM_ARASI = 0.5       # s, iki ölçüm bundan seyrekse (robot durdurulmuştu) aradaki hız bilinmez sayılır
-CAPA = 0.05             # m ve rad: bildirilen yer (yön) bu kadar değişince "donmamış" sayılır
+CAPA = 0.10             # m, ortalama yer bu kadar değişince ilerleme görülmüş sayılır
+CAPA_YON = 0.05         # rad, yön için aynısı
+ORTALAMA = 0.25         # s, ortalaması alınan son yerler
+IKINCI_YON_FARKI = 0.35 # radyan, iki kaynağın yönü bundan çok ayrışırsa kilit
 DONUS_KORLUGU = 1.0     # radyan
 DONUS_KAYMASI = 0.05    # rad/s, düz giderken bu kadar kendiliğinden sapma olağan sayılır
 
@@ -49,17 +51,18 @@ class KonumBekcisi:
         self._fark_w = 0.0
         self.kayip = 0.0            # m
         self.donus_kaybi = 0.0      # rad
-        self._blok = None           # (t, x, y, yön)
-        self._capa, self._capa_yon, self._aday = None, 0.0, None    # son değişen yer; donmuşsa asıl yer
+        self._blok = None           # (t, yön)
+        self._capa, self._capa_yon, self._aday, self._aday_yon = None, 0.0, None, 0.0
+        self._yakin = deque()       # son ORTALAMA saniyenin yerleri (t, x, y)
         self.gorulmeyen = 0.0       # m, bildirilen yer değişmeden komutla gidilen yolun UZUNLUĞU
-        self._sayilan = self._sayilan_w = 0.0   # bu blokta silmeye sayılmış ilerleme
+        self._sayilan_w = 0.0       # bu blokta silmeye sayılmış dönüş
         self._pencere = deque()     # (t, x, y, Sx, Sy)
         self._S = (0.0, 0.0)
 
     @property
     def aday(self):
-        """Konum donmuşsa robotun asıl yeri (x, y, yön): bildirilen yerin en son değiştiği noktadan
-        beri örnek robotun gittiği yer. Bildirilen yer değiştikçe ona eşitlenir. Ölçüm yoksa None."""
+        """Konum (ya da tek ekseni) donmuşsa robotun asıl yeri (x, y, yön): bildirilen yer + kör yol.
+        Ölçüm yoksa None."""
         return self._aday
 
     @property
@@ -127,46 +130,49 @@ class KonumBekcisi:
         c, s = math.cos(orta), math.sin(orta)
         self._son = d
 
-        # 1. kör yol
+        # 1. kör yol: örnek robot, bildirilen yerin ne kadar önünde?
+        self._yakin.append((d.t, d.x, d.y))
+        while self._yakin[0][0] < d.t - ORTALAMA:
+            self._yakin.popleft()
         if self._capa is None:
-            self._capa, self._capa_yon, self._aday = (o.x, o.y), o.yon, (o.x, o.y, o.yon)
-        aday_orta = self._aday[2] + self._ref_w * dt / 2
+            self._capa, self._capa_yon, self._aday_yon = (o.x, o.y), o.yon, o.yon
+        a = self._aday_yon + self._ref_w * dt / 2
         gx, gy, rw = self._ornek_robot(o.t, d.t)
-        rx, ry = c * gx - s * gy, s * gx + c * gy
-        ac, as_ = math.cos(aday_orta), math.sin(aday_orta)
-        ax, ay, aw = self._aday[0] + ac * gx - as_ * gy, self._aday[1] + as_ * gx + ac * gy, self._aday[2] + rw
+        ac, as_ = math.cos(a), math.sin(a)
+        fx, fy = self._fark[0] + ac * gx - as_ * gy - dx, self._fark[1] + as_ * gx + ac * gy - dy
+        self._aday_yon += rw
         self.gorulmeyen += math.hypot(gx, gy)
-        if math.hypot(d.x - self._capa[0], d.y - self._capa[1]) > CAPA:
-            self._capa, ax, ay, self.gorulmeyen = (d.x, d.y), d.x, d.y, 0.0           # bildirilen yer gerçekten değişti
-        if abs(math.remainder(d.yon - self._capa_yon, 2 * math.pi)) > CAPA:
-            self._capa_yon = aw = d.yon
-        self._aday = (ax, ay, aw)
-        fx, fy, fw = self._fark[0] + rx - dx, self._fark[1] + ry - dy, self._fark_w + rw - dyon
-        if self._blok is None:
-            self._blok = (o.t, o.x, o.y, o.yon)
-        # Silme, ilerleme görüldüğü anda yapılır: konum tam blok ortasında donarsa,
-        # donmadan önceki ilerleme donduktan sonra biriken farkı silemez.
-        bx, by = d.x - self._blok[1], d.y - self._blok[2]
+        # İlerleme, son yerlerin ORTALAMASI çapadan uzaklaşınca görülmüş sayılır (titreme ilerleme
+        # değildir) ve farkı yalnız o doğrultuda siler: öbür eksen hâlâ donmuş olabilir.
+        ox = sum(q[1] for q in self._yakin) / len(self._yakin)
+        oy = sum(q[2] for q in self._yakin) / len(self._yakin)
+        bx, by = ox - self._capa[0], oy - self._capa[1]
         net = math.hypot(bx, by)
-        net_w = abs(math.remainder(d.yon - self._blok[3], 2 * math.pi))
-        yeni = max(0.0, net - 0.05 - self._sayilan)
-        if yeni > 0:                        # farkı gidiş doğrultusuna ve ona dik olana ayır
-            self._sayilan += yeni
+        if net > CAPA:
             ux, uy = bx / net, by / net
             boy, en = fx * ux + fy * uy, fy * ux - fx * uy
-            boy = math.copysign(max(0.0, abs(boy) - SILME_BOY * yeni), boy)
-            en = math.copysign(max(0.0, abs(en) - SILME_EN * yeni), en)
+            boy = math.copysign(max(0.0, abs(boy) - SILME_BOY * net), boy)
+            en = math.copysign(max(0.0, abs(en) - SILME_EN * net), en)
             fx, fy = boy * ux - en * uy, boy * uy + en * ux
-        yeni_w = max(0.0, net_w - 0.05 - self._sayilan_w)
+            self.gorulmeyen = max(0.0, self.gorulmeyen - 1.5 * net)
+            self._capa = (ox, oy)
+            sapma = math.remainder(self._aday_yon - d.yon, 2 * math.pi)     # yer canlıysa yön de büyük olasılıkla canlı
+            self._aday_yon -= max(-net, min(net, sapma))
+        if abs(math.remainder(d.yon - self._capa_yon, 2 * math.pi)) > CAPA_YON:
+            self._capa_yon = self._aday_yon = d.yon
+        self._aday = (d.x + fx, d.y + fy, self._aday_yon)
+        fw = self._fark_w + rw - dyon
+        if self._blok is None:
+            self._blok = (o.t, o.yon)
+        yeni_w = max(0.0, abs(math.remainder(d.yon - self._blok[1], 2 * math.pi)) - 0.05 - self._sayilan_w)
         self._sayilan_w += yeni_w
         fw = math.copysign(max(0.0, abs(fw) - SILME_BOY * yeni_w), fw)
         if d.t - self._blok[0] >= BLOK:
-            self._blok, self._sayilan, self._sayilan_w = (d.t, d.x, d.y, d.yon), 0.0, 0.0
+            self._blok, self._sayilan_w = (d.t, d.yon), 0.0
         fw = math.copysign(max(0.0, abs(fw) - DONUS_KAYMASI * dt), fw)
         self._fark, self._fark_w = (fx, fy), fw
         self.kayip, self.donus_kaybi = math.hypot(fx, fy), abs(fw)
-        if (max(self.kayip, math.hypot(ax - d.x, ay - d.y)) > self.p.kor_yol
-                or self.gorulmeyen > 2 * self.p.kor_yol):
+        if self.kayip > self.p.kor_yol or self.gorulmeyen > 2 * self.p.kor_yol:
             self._kilitle("Robot komutun götüreceği yerde görünmüyor: takıldı ya da konumu yanlış")
         elif self.donus_kaybi > DONUS_KORLUGU:
             self._kilitle("Robot komuttaki gibi dönmüyor görünüyor: takıldı ya da yönü yanlış")
@@ -190,3 +196,67 @@ class KonumBekcisi:
     def _kilitle(self, neden) -> None:
         if self.kilit is None:
             self.kilit = neden
+
+
+class IkinciKaynak:
+    """Bağımsız ikinci konum kaynağı (örneğin kameranın yanında odometri). İlk ölçümü mekan
+    ekseninde olmalı; sonrasında yalnız DEĞİŞİMLERİ kullanılır. Zamanla kaydığı için kestirim,
+    gidilen yolla orantılı olarak birinciye doğru çekilir. İkisi ayrışırsa kilit."""
+
+    def __init__(self, profil):
+        self.p = profil
+        self.var = False                # bir kez görüldüyse artık hep beklenir
+        self.kilit: str | None = None
+        self.fark = 0.0                 # m, iki kaynağın son uzaklığı
+        self._ham = None
+        self.yer = None                 # ikinciye göre robotun yeri (x, y, yön), son ölçümünde
+        self._iz = deque()              # (t, x, y, yön): son 1 s
+
+    def onayla(self, d) -> None:
+        """İnsan birinci kaynağın gösterdiği yeri doğruladı: ikinci ona eşitlenir."""
+        self.kilit, self.fark = None, 0.0
+        self._iz.clear()
+        self.yer = None if d is None else (d.x, d.y, d.yon)
+
+    def olcum(self, q, d) -> None:
+        """q: ikinci kaynağın ölçümü (t, x, y, yön). d: birincinin son ölçümü."""
+        o, self.var = self._ham, True
+        if o is not None and q.t <= o.t:
+            q = o                       # yeni ölçüm yok ya da sırası karışmış: son ölçümle devam
+        if self.yer is None:
+            self.yer = (q.x, q.y, q.yon)
+        elif o is None or q.t > o.t:
+            o = o or q
+            dw = math.remainder(q.yon - o.yon, 2 * math.pi)
+            a = self.yer[2] - o.yon         # ikincinin kendi ekseninden kestirimin eksenine
+            c, s = math.cos(a), math.sin(a)
+            dx, dy = q.x - o.x, q.y - o.y
+            self.yer = (self.yer[0] + c * dx - s * dy, self.yer[1] + s * dx + c * dy, self.yer[2] + dw)
+        self._ham = q
+        if not self._iz or q.t > self._iz[-1][0]:
+            self._iz.append((q.t, *self.yer))
+        while self._iz[0][0] < q.t - 1.0:
+            self._iz.popleft()
+        # Birincinin ölçüm anındaki yer ile karşılaştır (iki kaynak aynı anda ölçmez).
+        x, y, yon = self._o_an(d.t)
+        ex, ey, ew = d.x - x, d.y - y, math.remainder(d.yon - yon, 2 * math.pi)
+        self.fark = math.hypot(ex, ey)
+        if self.fark > self.p.ikinci_fark or abs(ew) > IKINCI_YON_FARKI:
+            self.kilit = self.kilit or "İki konum kaynağı birbirini tutmuyor"
+        if o is not None and self.fark > 0:
+            yol, donus = math.hypot(q.x - o.x, q.y - o.y), abs(math.remainder(q.yon - o.yon, 2 * math.pi))
+            k = min(1.0, self.p.ikinci_kayma * yol / self.fark)
+            w = max(-1.0, min(1.0, ew / (self.p.ikinci_kayma * (yol + donus) + 1e-12))) * self.p.ikinci_kayma * (yol + donus)
+            self.yer = (self.yer[0] + k * ex, self.yer[1] + k * ey, self.yer[2] + w)
+
+    def _o_an(self, t):
+        iz = self._iz
+        if t >= iz[-1][0] or len(iz) == 1:
+            return iz[-1][1:]
+        if t <= iz[0][0]:
+            return iz[0][1:]
+        for a, b in zip(iz, list(iz)[1:]):
+            if t <= b[0]:
+                k = (t - a[0]) / (b[0] - a[0])
+                return tuple(a[i] + k * (b[i] - a[i]) for i in (1, 2, 3))
+        return iz[-1][1:]

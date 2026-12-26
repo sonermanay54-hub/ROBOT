@@ -226,11 +226,11 @@ nav{border:0;border-bottom:1px solid var(--cizgi)}h1{font-size:26px}header{paddi
   <div id="bildirim" role="status"><span></span><button hidden>Geri al</button></div>
 </div>
 <script>/* Robot Sınırı - karar motoru, tarayıcı sürümü. cekirdek/robot_siniri/{geometri,kurallar,motor,konum,kayit}.py
-   dosyalarının birebir karşılığıdır (çekirdek 0.4.1, SPEC karar hesabı v0.4.1). İkisi test/karsilastir.py ile aynı vakalarda ölçülür.
+   dosyalarının birebir karşılığıdır (çekirdek 0.5.0, SPEC karar hesabı v0.5). İkisi test/karsilastir.py ile aynı vakalarda ölçülür.
    Ekrana dokunmaz; tarayıcıda ve Node'da çalışır. Prototip: sertifikalı güvenlik ürünü değildir. */
 (function (kok) {
   "use strict";
-  const INSAN_YARICAPI = 0.25, INSAN_HIZI_BILINMIYOR = 1.6, VERI_OMRU = 0.5, KOMUT_OMRU = 0.3, GELECEK_PAYI = 0.05;
+  const ADAY_PAYI = 0.1 /* konum donmuşsa görülmeyen her metre için eklenen pay */, INSAN_YARICAPI = 0.25, INSAN_HIZI_BILINMIYOR = 1.6, VERI_OMRU = 0.5, KOMUT_OMRU = 0.3, GELECEK_PAYI = 0.05;
   const SAAT_SICRAMASI = 5, EN_KUCUK_DONUS = 0.05, EKLEM_PAYI = 3, EKLEM_ESKIME = 0.5, EPS = 1e-9;
   const PROFIL = Object.freeze({ yaricap: 0.40, erisim: 0, azami_hiz: 1.0, azami_donus: 1.0, fren: 0.8, hizlanma: 2.0, donus_freni: 2.0, gecikme: 0.15, dongu: 0.05, en_uzun_dongu: 0.10, pay: 0.10, en_kucuk_hiz: 0.05, kor_yol: 0.60, eklemler: [], azami_eklem_hizi: 90 });
   const ALANLAR = { yasak_alan: ["cokgen"], izinli_alan: ["cokgen"], hiz_siniri: ["azami_hiz"], insan_mesafesi: ["yavasla", "dur"], saat: ["baslangic", "bitis"], eklem_siniri: ["eklem", "en_az", "en_cok"], sorumlu_baglantisi: ["en_cok_sessizlik"] };
@@ -296,6 +296,14 @@ nav{border:0;border-bottom:1px solid var(--cizgi)}h1{font-size:26px}header{paddi
 
   function kutu(nok) { const x = nok.map(p => p[0]), y = nok.map(p => p[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; }
   const kutuUzakligi = (a, b) => Math.hypot(Math.max(0, a[0] - b[2], b[0] - a[2]), Math.max(0, a[1] - b[3], b[1] - a[3]));
+
+  /* Her kenar için ayrı eşik: gerek, ya da merkez o kenara zaten daha yakınsa şimdiki uzaklık */
+  const kenarEsikleri = (merkez, c, gerek) => kenarlar(c).map(([a, b]) => [a, b, Math.min(gerek, noktaDogru(merkez, a, b)) - 1e-9]);
+  /* Dolu dışbükey bölge her kenara en az o kenarın eşiği kadar uzak mı? */
+  function esiklereUyar(bolge, esikler) {
+    const bk = kutu(bolge), k = bolgeKenarlari(bolge);
+    return esikler.every(([c, d, esik]) => kutuUzakligi(bk, kutu([c, d])) >= esik || !(bolge.length >= 3 && icinde(c, bolge)) && Math.min(...k.map(([a, b]) => parcaUzakligi(a, b, c, d))) >= esik);
+  }
 
   /* ---- kural dosyası denetimi: Türkçe hata listesi döner, boşsa dosya geçerli ---- */
   function saatDk(s) { const m = typeof s === "string" && /^([01]\d|2[0-3]):([0-5]\d)$/.exec(s); return m ? +m[1] * 60 + +m[2] : null; }
@@ -363,7 +371,7 @@ nav{border:0;border-bottom:1px solid var(--cizgi)}h1{font-size:26px}header{paddi
 
   /* ---- konum bekçisi: robotun bildirilen yeri, verilen komutla ve ölçülen hızla uyuşuyor mu? (konum.py) ----
      Göremediği: sabit kaymış konum, küçük yön hatası, tutarlı biçimde yanlış veri. */
-  const BLOK = 0.5, SILME_BOY = 1, SILME_EN = 0.15, PENCERE = 1.5, OLCUM_ARASI = 0.5, DONUS_KORLUGU = 1, DONUS_KAYMASI = 0.05;
+  const BLOK = 0.5, SILME_BOY = 1, SILME_EN = 0.15, PENCERE = 1.5, OLCUM_ARASI = 0.5, CAPA = 0.05, DONUS_KORLUGU = 1, DONUS_KAYMASI = 0.05;
   const sar = a => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)), kis = (v, m) => Math.sign(v) * Math.max(0, Math.abs(v) - m);
 
   class KonumBekcisi {
@@ -373,6 +381,8 @@ nav{border:0;border-bottom:1px solid var(--cizgi)}h1{font-size:26px}header{paddi
       this.fark = [0, 0]; this.farkW = 0;     // örnek robot - bildirilen yer, mekân ekseninde
       this.kayip = this.donusKaybi = 0;       // m, radyan
       this.sayilan = this.sayilanW = 0;       // bu blokta silmeye sayılmış ilerleme
+      this.capa = this.aday = null; this.capaYon = 0; // bildirilen yerin son değiştiği nokta; donmuşsa asıl yer [x, y, yön]
+      this.gorulmeyen = 0;                    // m, bildirilen yer değişmeden komutla gidilen yolun uzunluğu
       this.blok = null; this.pencere = []; this.S = [0, 0];
     }
     /* Konum aniden değişti (yeniden yer bulma): biriken karşılaştırmaları bırak */
@@ -387,9 +397,10 @@ nav{border:0;border-bottom:1px solid var(--cizgi)}h1{font-size:26px}header{paddi
       if (!s || s[1] !== vx || s[2] !== vy || s[3] !== wz) iz.push([t, vx, vy, wz]);
       while (iz.length > 1 && iz[1][0] < t - 3) iz.shift();
     }
-    /* Örnek robotu t0'dan t1'e yürütür: [dx, dy, dönüş], mekân ekseninde */
-    ornekRobot(t0, t1, yon) {
-      const p = this.p, iz = this.izinAn === null ? this.izinler : [...this.izinler, [this.izinAn + p.en_uzun_dongu, 0, 0, 0]] /* karar geciktiyse bekçi çoktan durdurdu */, n = Math.max(1, Math.ceil(Math.min(t1 - t0, 2) / 0.025)), h = (t1 - t0) / n, c = Math.cos(yon), s = Math.sin(yon), m = p.donus_freni * h;
+    ornekHiz() { return [...this.ref, this.refW]; }
+    /* Örnek robotu t0'dan t1'e yürütür: [dx, dy, dönüş], gövde ekseninde */
+    ornekRobot(t0, t1) {
+      const p = this.p, iz = this.izinAn === null ? this.izinler : [...this.izinler, [this.izinAn + p.en_uzun_dongu, 0, 0, 0]] /* karar geciktiyse bekçi çoktan durdurdu */, n = Math.max(1, Math.ceil(Math.min(t1 - t0, 2) / 0.025)), h = (t1 - t0) / n, m = p.donus_freni * h;
       let dx = 0, dy = 0, donus = 0, j = 0;
       for (let i = 0; i < n; i++) {
         const t = t0 + (i + 0.5) * h - p.gecikme;
@@ -398,7 +409,7 @@ nav{border:0;border-bottom:1px solid var(--cizgi)}h1{font-size:26px}header{paddi
         const ivme = Math.hypot(hx, hy) > Math.hypot(rx, ry) ? p.hizlanma : p.fren, k = f > 0 ? Math.min(1, (ivme * h) / f) : 0;
         this.ref = [rx + k * ex, ry + k * ey];
         this.refW += Math.max(-m, Math.min(m, hw - this.refW));
-        dx += (c * this.ref[0] - s * this.ref[1]) * h; dy += (s * this.ref[0] + c * this.ref[1]) * h; donus += this.refW * h;
+        dx += this.ref[0] * h; dy += this.ref[1] * h; donus += this.refW * h;
       }
       return [dx, dy, donus];
     }
@@ -411,7 +422,13 @@ nav{border:0;border-bottom:1px solid var(--cizgi)}h1{font-size:26px}header{paddi
       this.son = this.al(d);
 
       // 1. kör yol: örnek robot ile bildirilen yer arasındaki fark, gerçek ilerledikçe silinir
-      const [rx, ry, rw] = this.ornekRobot(o.t, d.t, orta);
+      if (this.capa === null) { this.capa = [o.x, o.y]; this.capaYon = o.yon; this.aday = [o.x, o.y, o.yon]; }
+      const adayOrta = this.aday[2] + this.refW * dt / 2, [gx, gy, rw] = this.ornekRobot(o.t, d.t), rx = c * gx - s * gy, ry = s * gx + c * gy, ac = Math.cos(adayOrta), as = Math.sin(adayOrta);
+      let ax = this.aday[0] + ac * gx - as * gy, ay = this.aday[1] + as * gx + ac * gy, aw = this.aday[2] + rw;
+      this.gorulmeyen += Math.hypot(gx, gy);
+      if (Math.hypot(d.x - this.capa[0], d.y - this.capa[1]) > CAPA) { this.capa = [d.x, d.y]; ax = d.x; ay = d.y; this.gorulmeyen = 0; } // bildirilen yer gerçekten değişti
+      if (Math.abs(sar(d.yon - this.capaYon)) > CAPA) this.capaYon = aw = d.yon;
+      this.aday = [ax, ay, aw];
       let fx = this.fark[0] + rx - dx, fy = this.fark[1] + ry - dy, fw = this.farkW + rw - dyon;
       if (this.blok === null) this.blok = [o.t, o.x, o.y, o.yon];
       // Silme ilerleme görüldüğü anda yapılır: donmadan önceki ilerleme, donduktan sonra biriken farkı silemez
@@ -426,7 +443,7 @@ nav{border:0;border-bottom:1px solid var(--cizgi)}h1{font-size:26px}header{paddi
       if (d.t - this.blok[0] >= BLOK) { this.blok = [d.t, d.x, d.y, d.yon]; this.sayilan = this.sayilanW = 0; }
       fw = kis(fw, DONUS_KAYMASI * dt);
       this.fark = [fx, fy]; this.farkW = fw; this.kayip = Math.hypot(fx, fy); this.donusKaybi = Math.abs(fw);
-      if (this.kayip > this.p.kor_yol) this.kilitle("Robot komutun götüreceği yerde görünmüyor: takıldı ya da konumu yanlış");
+      if (Math.max(this.kayip, Math.hypot(ax - d.x, ay - d.y)) > this.p.kor_yol || this.gorulmeyen > 2 * this.p.kor_yol) this.kilitle("Robot komutun götüreceği yerde görünmüyor: takıldı ya da konumu yanlış");
       else if (this.donusKaybi > DONUS_KORLUGU) this.kilitle("Robot komuttaki gibi dönmüyor görünüyor: takıldı ya da yönü yanlış");
 
       // 2. ölçülen hız ile konum
@@ -598,7 +615,7 @@ nav{border:0;border-bottom:1px solid var(--cizgi)}h1{font-size:26px}header{paddi
     /* E(s): robot merkezinin duruncaya kadar bulunabileceği bölge. Ölçülen hız, yolda olan izinler ve yeni komut birlikte sayılır. */
     zarf(d, k, s, yas, etkin) {
       const p = this.profil, yeni = [s * k.vx, s * k.vy, s * k.wz], olculen = Math.hypot(d.vx, d.vy) > 0.03 ? [d.vx, d.vy] : [0, 0];
-      const kaynak = [[...olculen, Math.abs(d.wz) > 0.03 ? d.wz : 0], yeni, ...etkin.map(q => q.slice(1))];
+      const kaynak = [[...olculen, Math.abs(d.wz) > 0.03 ? d.wz : 0], this.konum.ornekHiz(), yeni, ...etkin.map(q => q.slice(1))];
       const V = Math.max(...kaynak.map(q => Math.hypot(q[0], q[1]))), T = p.gecikme + p.en_uzun_dongu + yas;
       if (V === 0) return [[[d.x, d.y]], T];
       const L = T + V / (2 * p.fren), w1 = Math.max(0, ...kaynak.map(q => q[2])), w0 = Math.min(0, ...kaynak.map(q => q[2]));
@@ -625,6 +642,18 @@ nav{border:0;border-bottom:1px solid var(--cizgi)}h1{font-size:26px}header{paddi
     olcek(simdi, d, k, yas) {
       const p = this.profil, gov = Math.max(p.yaricap, p.erisim), kor = this.konum.kayip /* robot, göründüğü yerden bu kadar uzakta olabilir */, gerek = gov + p.pay + kor, etkin = this.etkinIzinler(d.t), v = Math.hypot(k.vx, k.vy), w = Math.abs(k.wz), merkez = [d.x, d.y];
       const bellek = new Map(), zarf = s => { if (!bellek.has(s)) bellek.set(s, this.zarf(d, k, s, yas, etkin)); return bellek.get(s); };
+      // İki olasılık birden korunur: robot göründüğü yerde (kör yol paya eklenir), ya da konum donmuş ve robot örnek robotun olduğu yerde
+      const [ax, ay, ayon] = this.konum.aday || [d.x, d.y, d.yon], sapma = sar(ayon - d.yon), gc = Math.cos(sapma), gs = Math.sin(sapma), adayPay = ADAY_PAYI * this.konum.gorulmeyen;
+      const gercek = Math.hypot(ax - d.x, ay - d.y) > 0.01 || Math.abs(sapma) > 0.01 ? [ax, ay] : null;
+      const zarfG = s => zarf(s)[0].map(([x, y]) => [ax + gc * (x - d.x) - gs * (y - d.y), ay + gs * (x - d.x) + gc * (y - d.y)]);
+      /* Çokgenin sınırına uyan en büyük s. ic: robot içinde mi kalmalı? */
+      const siniraUyan = (c, ic) => {
+        const e = kenarEsikleri(merkez, c, gerek), s = this.enBuyuk(s => esiklereUyar(zarf(s)[0], e));
+        if (s === null || !gercek) return s;
+        if (icinde(gercek, c) !== ic) return 0;
+        const e2 = kenarEsikleri(gercek, c, gov + p.pay + adayPay);
+        return Math.min(s, this.enBuyuk(s => esiklereUyar(zarfG(s), e2)) || 0);
+      };
       const sonuc = [], ekle = (s, id, neden) => { if (s === null) sonuc.push([0, id, neden]); else if (s < 1) sonuc.push([s, id, neden]); };
 
       if (this.saat.length) {
@@ -660,6 +689,10 @@ nav{border:0;border-bottom:1px solid var(--cizgi)}h1{font-size:26px}header{paddi
           for (const r of this.insan) {
             if (aralik < r.dur) return [null, [r.id], uzak];
             ekle(this.enBuyuk(s => { const [e, sure] = zarf(s), u = bolgeNokta(e, [i.x, i.y]); return u >= simdiki - 1e-9 || u - govde >= r.dur + ih * (sure - yas + iyas); }), r.id, uzak);
+            if (gercek) {
+              const gUzak = Math.hypot(i.x - ax, i.y - ay), gGovde = govde - kor + adayPay;
+              ekle(this.enBuyuk(s => { const u = bolgeNokta(zarfG(s), [i.x, i.y]); return u >= gUzak - 1e-9 || u - gGovde >= r.dur + ih * (zarf(s)[1] - yas + iyas); }) || 0, r.id, uzak);
+            }
             if (aralik < r.yavasla && v > 0) ekle((vref * (aralik - r.dur)) / (r.yavasla - r.dur) / v, r.id, uzak);
           }
         }
@@ -670,18 +703,16 @@ nav{border:0;border-bottom:1px solid var(--cizgi)}h1{font-size:26px}header{paddi
 
       for (const r of this.yasak) {
         const c = r.cokgen;
-        if (kutuUzakligi(kutu(zarf(1)[0]), kutu(c)) > gerek) continue; // yakınında bile değil
+        if (kutuUzakligi(kutu(zarf(1)[0]), kutu(c)) > gerek + kor) continue; // yakınında bile değil
         const u0 = icinde(merkez, c) ? 0 : bolgeSinir([merkez], c);
         if (u0 < gov) throw new Dur(`Robot yasak alanda: ${r.ad}. Elle kurtarın`, [r.id]);
-        const enAz = Math.min(gerek, u0) - 1e-9;
-        ekle(this.enBuyuk(s => bolgeSinir(zarf(s)[0], c) >= enAz), r.id, `Yasak alana yaklaşıyor: ${r.ad}`);
+        ekle(siniraUyan(c, false), r.id, `Yasak alana yaklaşıyor: ${r.ad}`);
       }
       const icOlcek = c => {
         if (!icinde(merkez, c)) return [false, null];
         const u0 = bolgeSinir([merkez], c);
         if (u0 < gov) return [false, null];
-        const enAz = Math.min(gerek, u0) - 1e-9;
-        return [true, this.enBuyuk(s => bolgeSinir(zarf(s)[0], c) >= enAz)];
+        return [true, siniraUyan(c, true)];
       };
       const [ic, ms] = icOlcek(this.mekan);
       if (!ic) throw new Dur("Robot mekanın dışında. Elle kurtarın", ["_mekan"]);
@@ -1501,7 +1532,7 @@ function sanalSaat() {
   for (let i = 0; i < 1440; i += 1) { const n = (840 + i) % 1440; if (l.every(q => { const a = dk(q.baslangic), b = dk(q.bitis); return !(a < b ? n >= a && n < b : n >= a || n < b); })) return yaz(n); }
   return "14:00";
 }
-const oturum = { no: Array.from(globalThis.crypto && crypto.getRandomValues ? crypto.getRandomValues(new Uint8Array(4)) : [1, 2, 3, 4].map(() => Math.random() * 256 | 0), b => b.toString(16).padStart(2, "0")).join(""), robot: "sanal robot", model: "benzetim", yazilim: "uygulama 0.4" };
+const oturum = { no: Array.from(globalThis.crypto && crypto.getRandomValues ? crypto.getRandomValues(new Uint8Array(4)) : [1, 2, 3, 4].map(() => Math.random() * 256 | 0), b => b.toString(16).padStart(2, "0")).join(""), robot: "sanal robot", model: "benzetim", yazilim: "uygulama 0.5" };
 /* Yerel saat, dilimiyle: 2026-12-26T01:10:00.000+03:00 */
 function duvar() { const d = new Date(), f = -d.getTimezoneOffset(), i = x => String(Math.trunc(Math.abs(x))).padStart(2, "0"); return new Date(d.getTime() + f * 6e4).toISOString().slice(0, 23) + (f < 0 ? "-" : "+") + i(f / 60) + ":" + i(f % 60); }
 /* Robotun kendisi hakkında bildirdiği. Konum donmuşsa yer aynı kalır, hız sıfır görünür. */

@@ -9,6 +9,7 @@ import math
 from dataclasses import replace
 
 from ortak import *
+from robot_siniri import IkinciKonum
 
 KARE = [[4, 3], [6, 3], [6, 5], [4, 5]]
 VAKALAR = {
@@ -44,6 +45,15 @@ VAKALAR = {
         dict(x=4.6, y=4.42, bozuk=lambda i, d: dict(x=5.0, y=4.42, yon=0.1, vx=0.0, vy=0.0, wz=0.0) if i > 16 else {}), lambda i: (0.6, 0, 0.15)),
     "donmusken ileri geri": ([], dict(x=5, bozuk=lambda i, d: dict(x=5.0, vx=0.0)), lambda i: (0.9 if i % 20 < 10 else -0.9, 0, 0)),
     "insan yaninda donma": ([insan()], dict(x=2, y=7.4, insanlar=((6, 4, 0.0),), bozuk=lambda i, d: dict(x=2.3, vx=0.0) if i > 12 else {}), lambda i: (0.7, -0.2, 0)),
+    "tek eksen donmus": ([], dict(x=8.4, y=2, bozuk=lambda i, d: dict(x=8.4, vx=0.0)), lambda i: (0.4, 0.4 if i % 20 < 10 else 0.1, 0)),
+    "titreyerek donma": ([], dict(x=8.3, bozuk=lambda i, d: dict(x=8.5 + 0.03 * math.sin(7 * i), y=4 + 0.03 * math.cos(5 * i), vx=0.0) if i > 8 else {}),
+                         lambda i: (0.6, 0, 0)),
+    "ikinci kaynak uyusuyor": ([yasak(KARE)], dict(x=2, y=2.5, ikinci=lambda i, d: (d.t, 1.02 * d.x - 0.04, d.y, 1.01 * d.yon)), lambda i: (0.7, 0.1, 0.1)),
+    "ikinci kaynak, kaymis konum": ([], dict(x=8.2, bozuk=lambda i, d: dict(x=d.x - 0.2), ikinci=lambda i, d: (d.t, d.x + 0.2, d.y, d.yon)), lambda i: (0.5, 0, 0)),
+    "ikinci kaynak, yon yanlis": ([], dict(x=5, bozuk=lambda i, d: dict(yon=d.yon + 0.4), ikinci=lambda i, d: (d.t, d.x, d.y, d.yon - 0.4)), lambda i: (0.6, 0, 0)),
+    "ikinci kaynak, gec gelen ikinci": ([], dict(x=5, ikinci=lambda i, d: (d.t - 0.1, d.x - (0.1 * d.vx), d.y, d.yon)), lambda i: (0.8, 0, 0)),
+    "ikinci kaynak donuyor": ([], dict(x=3, ikinci=lambda i, d: (d.t, min(d.x, 3.8), d.y, d.yon)), lambda i: (0.8, 0, 0)),
+    "ikinci kaynak kesiliyor": ([], dict(x=3, ikinci=lambda i, d: (d.t, d.x, d.y, d.yon) if i < 30 else None), lambda i: (0.6, 0, 0)),
     "genis erisim": ([yasak(KARE)], dict(x=2, erisim=0.85), lambda i: (1.0, 0, 0)),
 }
 
@@ -71,6 +81,9 @@ def uret(kurallar, b, komut, adim=60):
         d = Durum(j(d.t), j(d.x), j(d.y), j(d.yon), j(d.vx), j(d.vy), j(d.wz), insanlar=d.insanlar,
                   insan_t=j(d.t) if ins else None, saat=d.saat.replace(microsecond=round(d.saat.microsecond, -3) % 1000000),
                   eklemler=d.eklemler, eklem_t=j(d.t) if kol is not None else None)
+        q = b["ikinci"](i, d) if b.get("ikinci") else None
+        if q:
+            d = replace(d, ikinci=IkinciKonum(*(j(float(v)) for v in q)))
         sinyal = b.get("sinyal") is not None and i < b["sinyal"]
         if sinyal:
             m.sorumlu_sinyali(d.t, d.t, i + 1)
@@ -84,7 +97,8 @@ def uret(kurallar, b, komut, adim=60):
         adimlar.append({
             "durum": {"t": d.t, "x": d.x, "y": d.y, "yon": d.yon, "vx": d.vx, "vy": d.vy, "wz": d.wz,
                       "insanlar": None if d.insanlar is None else [{"x": q.x, "y": q.y, "hiz": q.hiz} for q in d.insanlar],
-                      "insan_t": d.insan_t, "saat": d.saat.isoformat(), "eklemler": d.eklemler, "eklem_t": d.eklem_t},
+                      "insan_t": d.insan_t, "saat": d.saat.isoformat(), "eklemler": d.eklemler, "eklem_t": d.eklem_t,
+                      **({} if d.ikinci is None else {"ikinci": {"t": d.ikinci.t, "x": d.ikinci.x, "y": d.ikinci.y, "yon": d.ikinci.yon}})},
             "sorumlu_sinyali": i + 1 if sinyal else None,
             "komut": {"vx": k.vx, "vy": k.vy, "wz": k.wz, "t": k.t, "sira": k.sira, "eklemler": k.eklemler},
             "beklenen": {"karar": z.karar, "vx": j(z.vx), "vy": j(z.vy), "wz": j(z.wz),

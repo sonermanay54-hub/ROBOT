@@ -23,14 +23,14 @@ Video (28 sn; solda sınır yok, sağda sınır açık): [robot-siniri-demo.mp4]
 | Klasör | İçinde ne var | Durumu |
 |---|---|---|
 | [cekirdek/](cekirdek/OKU.md) | karar motoru, olay kaydı, ROS 2 ve Unitree bağlantıları, 3B benzetim | testleri geçiyor, gerçek robot yok |
-| [uygulama/](uygulama/OKU.md) | telefondan kural çizme sayfası (`robot-siniri.html`) | çekirdek 0.4.1'e uyarlandı; **0.5.0'daki yeni donma koruması (SPEC v0.5) henüz işlenmedi**; gerçek robota bağlı değil |
+| [uygulama/](uygulama/OKU.md) | telefondan kural çizme sayfası (`robot-siniri.html`) | çekirdek 0.5.0'a uyarlandı; **0.6.0'daki değişiklikler (yarım konum hataları, ikinci konum kaynağı, SPEC v0.6) henüz işlenmedi**; gerçek robota bağlı değil |
 | [algilama/](algilama/OKU.md) | kamerayla insan algılama | yapay görüntüyle ölçüldü, güvenlik sensörü değil |
 | [cevirici/](cevirici/OKU.md) | aynı kuralları başka robot sistemlerinin biçimine çevirme | hiçbir hedef bütün kuralları almıyor, kaybolanı yazar |
 | [rapor/](rapor/OKU.md) | olay kaydından yazdırılabilir rapor | yalnız benzetim kayıtlarıyla denendi |
 | [dosya/](dosya/OKU.md) | çizilen plandan fuar güvenlik dosyası TASLAĞI | örnek hayali; yetkili uzman tamamlayıp imzalamadan kullanılmaz |
 | [ogren/](ogren/analiz/SINIRLAR.md) | hangi sınırlar gerekli, küçük AI denemesi, beceri taslakları | küçük AI gerçek modelle hiç çalışmadı |
 | [butun/](butun/OKU.md) | uygulama, çekirdek, kamera ve raporun birlikte denenmesi, bulunan açıklar | yalnız benzetim |
-| [SPEC.md](SPEC.md) | kural dosyasının biçimi ve karar hesabı (v0.5) | |
+| [SPEC.md](SPEC.md) | kural dosyasının biçimi ve karar hesabı (v0.6) | |
 
 ## Denemek için
 Windows'ta: Python 3.11 ile 3.14 arası bir sürüm kur, `cekirdek/baslat.bat` dosyasına çift tıkla, robotu ok tuşlarıyla sür.

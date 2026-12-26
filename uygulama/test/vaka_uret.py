@@ -73,11 +73,11 @@ for n in range(60):     # kapalı döngü, durum motorda birikir; telefon ara ar
         d = s.durum(); ko = Komut(*v, t=t, sira=i + 1); c = s.adim(0, durum=d, komut=ko); ad.append([t, dj(d, 0), kj(ko), cj(c)])
     diziler.append({"dosya": json.loads(f), "profil": p, "adimlar": ad})
 
-for n in range(120):    # konum bekçisi: donmuş, yönü yanlış, kaymış veya sıçrayan konum; ağır robot; geciken karar; insan onayı
+for n in range(160):    # konum bekçisi: donmuş, yönü yanlış, kaymış veya sıçrayan konum; ağır robot; geciken karar; insan onayı
     ks = [hiz(r(.4, 1.0), "h")] + ([yasak(cokgen(), "y")] if n % 3 else []) + ([insan(2, .8, "n")] if n % 4 == 1 else [])
     p = {"erisim": R.choice([0.0, .68]), "hizlanma": R.choice([2.0, 1.0, .5]), "kor_yol": R.choice([.6, .4]), "en_kucuk_hiz": R.choice([.05, .1])}
     m = Motor.metinden(f := dosya(*ks), replace(PROFIL, **p)); s = Sanal(m, r(2, 8), r(2, 6), r(-3, 3), hizlanma=R.choice([2.0, .6]), gecikme=R.choice([.15, .15, .4])); s.insanlar = (Insan(r(0,10), r(0,8), .3, R.choice([0.0, .2])),)
-    ad, v, tur, bas, don = [], (0, 0, 0), n % 6, R.randint(20, 90), None
+    ad, v, tur, bas, don = [], (0, 0, 0), n % 10, R.randint(20, 90), None
     for i in range(200):
         if i % 40 == 0: v = (r(-1, 1.4), r(-.5, .5), r(-1, 1) if R.random() < .6 else 0.0)
         if R.random() < .02: [s._fizik() for _ in range(R.randint(1, 30))]
@@ -92,6 +92,10 @@ for n in range(120):    # konum bekçisi: donmuş, yönü yanlış, kaymış vey
             if tur == 2: d = replace(d, x=don.x, y=don.y, yon=don.yon)
             if tur == 3: d = replace(d, yon=d.yon + 1.05)
             if tur == 4: d = replace(d, x=d.x + .012 * (i - bas))
+            if tur == 6: d = replace(d, x=don.x, vx=0.0)
+            if tur == 7: d = replace(d, yon=don.yon, wz=0.0)
+            if tur == 8 and (i - bas) // 12 % 2 == 0: d = replace(d, x=don.x, y=don.y, yon=don.yon)
+            if tur == 9: d = replace(d, x=don.x, y=don.y)
             if tur == 5 and i > bas + 5: d = replace(d, x=d.x + 1.5)
         if R.random() < .05: d = replace(d, t=d.t - .05)
         if R.random() < .03: m.konumu_onayla(); ad.append(["konum", s.t])

@@ -36,7 +36,8 @@ Bu bir taslaktır, bağımsız biri tarafından doğrulanmadı.
 Konumun zaman damgası taze olsa da kendisi donmuş veya dönmüş olabilir (kesin tanım SPEC.md).
 
 **Donma adayı.** Motor hiçbir an konumun donmadığından emin olamaz. O yüzden iki olasılığı birden korur: robot göründüğü yerde,
-ya da bildirilen yer en son 5 cm değiştiğinden beri örnek robotun gittiği yerde (aday). Komut ancak ikisine göre de sınırın dışında kalıyorsa geçer.
+ya da örnek robotun, bildirilen yerin görülen ilerlemesiyle açıklanamayan yolu kadar ileride (aday). İlerleme yalnız kendi
+doğrultusunda sayılır: x donmuş, y ilerliyorsa x'teki belirsizlik silinmez. Son 0,25 s'nin ortalaması 10 cm yer değiştirmeden ilerleme sayılmaz (titreme). Komut ancak ikisine göre de sınırın dışında kalıyorsa geçer.
 Eşik her kenar için ayrıdır: bir duvarın dibindeki robot o duvara daha fazla yaklaşamaz ama uzaklaşabilir, öbür duvarlar tam payla korunur.
 Sağlam robot ilerledikçe aday onunla aynı yere gelir, yani ek bir bedeli yoktur. Görülmeden gidilen yolun uzunluğu 1,20 m'yi geçerse
 (ileri geri giderken bile) robot kilitlenir; örnek robot gerçeğin aynısı olmadığından her görülmeyen metre için paya 10 cm eklenir.
@@ -55,6 +56,14 @@ Bedeli ve sınırları:
 - `hizlanma` robotun gerçeğinden küçük yazılırsa kör yol eksik hesaplanır. `gecikme` ve `hizlanma` fazla iyi yazılırsa
   sağlam robot boş yere kilitlenir.
 - Görünmez bir engele dayanan robot da kilitlenir. İkisi dışarıdan ayırt edilemez.
-- Aday yalnız **donan** konumu anlatır. Yavaşça başka yöne kayan yanlış konum adayı sürekli sıfırlar; onu yalnız yukarıdaki iki karşılaştırma yakalar.
+- Aday yalnız **donan** konumu anlatır. Yavaşça başka yöne kayan ya da geç gelen konum ilerliyor görünür; tek kaynakla bunlar bazen geçer.
 - **Görülemeyen:** baştan beri sabit kaymış konum (harita 30 cm yana kaymış), küçük yön hatası, tutarlı biçimde uydurulmuş veri.
   Bunun için ikinci bir konum kaynağı gerekir.
+
+## İkinci konum kaynağı
+Odometri gibi bir kaynak kısa yolda doğru, uzun yolda kayar. O yüzden ikinci kaynağın yalnız **değişimleri** toplanır ve kestirim, gidilen her metrede
+en çok 3 cm (`ikinci_kayma`) birinciye doğru çekilir. İkisi 0,30 m'den (`ikinci_fark`) ya da 0,35 rad'dan çok ayrışırsa hangisinin yanlış olduğu
+bilinemez: robot durur, insan bakar. Arada kalan farkta motor üçüncü bir olasılığı da korur: robot ikinci kaynağın gösterdiği yerde.
+
+Bedeli: birinci baştan 20 cm kaymışsa çekme yüzünden bu fark 7 metre sonra unutulur. Yani eşiğin altındaki sabit kayma yalnız başta korunur.
+İki kaynak aynı hatayı paylaşıyorsa hiçbir şey görülmez.

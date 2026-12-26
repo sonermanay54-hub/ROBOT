@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from . import geometri as g
-from .konum import KonumBekcisi
+from .konum import IkinciKaynak, KonumBekcisi
 from .kurallar import KuralHatasi, KuralSeti, kurallari_coz, kurallari_yukle
 
 GECIR, YAVASLAT, DUR = "gecir", "yavaslat", "dur"
@@ -48,6 +48,9 @@ class RobotProfili:
     pay: float = 0.10            # konum hatası payı, m
     en_kucuk_hiz: float = 0.05   # robotun gerçekten yürüyebildiği en düşük hız; altı "dur"
     kor_yol: float = 0.60        # konumda görünmeden gidilebilecek en uzun yol, sonra kilit, m
+    ikinci_gerekli: bool = False    # True: ikinci konum kaynağı hiç gelmezse robot kalkmaz
+    ikinci_fark: float = 0.30    # iki konum kaynağı bundan çok ayrışırsa kilit, m
+    ikinci_kayma: float = 0.03   # ikinci kaynağın metre başına olağan kayması
     erisim: float = 0.0          # kol veya bacağın merkezden en uzak noktası, m
     eklemler: frozenset = frozenset()   # robotta bulunan eklem adları
     azami_eklem_hizi: float = 90.0      # derece/s
@@ -59,16 +62,27 @@ class RobotProfili:
 
     def __post_init__(self):
         for ad in ("yaricap", "azami_hiz", "azami_donus", "fren", "donus_freni",
-                   "dongu", "azami_eklem_hizi", "en_kucuk_hiz", "kor_yol", "hizlanma"):
+                   "dongu", "azami_eklem_hizi", "en_kucuk_hiz", "kor_yol", "hizlanma", "ikinci_fark"):
             v = getattr(self, ad)
             if not (math.isfinite(v) and v > 0):
                 raise ValueError(f"profil {ad} pozitif olmalı")
-        for ad in ("gecikme", "pay", "erisim"):
+        for ad in ("gecikme", "pay", "erisim", "ikinci_kayma"):
             v = getattr(self, ad)
             if not (math.isfinite(v) and v >= 0):
                 raise ValueError(f"profil {ad} negatif olamaz")
         if not (math.isfinite(self.en_uzun_dongu) and self.en_uzun_dongu >= self.dongu):
             raise ValueError("profil en_uzun_dongu, dongu değerinden küçük olamaz")
+        if not isinstance(self.ikinci_gerekli, bool):
+            raise ValueError("profil ikinci_gerekli True ya da False olmalı")
+
+
+@dataclass(frozen=True)
+class IkinciKonum:
+    """Birinciden BAĞIMSIZ ikinci konum kaynağı. İlk ölçüm mekan ekseninde olmalı."""
+    t: float
+    x: float
+    y: float
+    yon: float
 
 
 @dataclass(frozen=True)
@@ -94,6 +108,7 @@ class Durum:
     saat: datetime | None = None     # yerel duvar saati, okunduğu an = simdi
     eklemler: dict | None = None     # ad -> derece
     eklem_t: float | None = None
+    ikinci: IkinciKonum | None = None    # bağımsız ikinci konum kaynağı, varsa
     insan_neden: str | None = None   # insanlar None ise nedeni, örneğin "Kamera koptu"
 
 
@@ -222,6 +237,7 @@ class Motor:
         self._son_eklem_an = None
         self._izinler: list[tuple] = []     # (an, vx, vy, wz): robota verilenler
         self._konum = KonumBekcisi(self.profil)
+        self._ikinci = IkinciKaynak(self.profil)
 
     def saati_onayla(self) -> None:
         """Saat değişikliğini bir insan gördü ve doğruladı."""
@@ -230,6 +246,7 @@ class Motor:
     def konumu_onayla(self) -> None:
         """Bir insan robotun haritadaki yerini ve yönünü gerçekle karşılaştırdı, doğru buldu."""
         self._konum.sifirla()
+        self._ikinci.onayla(self._son_durum)
 
     # ---- sorumlunun telefonu --------------------------------------------------
     def _sorumlu_sustu(self, an) -> bool:
@@ -371,13 +388,33 @@ class Motor:
         if onceki is not None and d.t > onceki.t or onceki is None:
             self._konum.olcum(d)
         self._son_durum = d
+        yas = max(yas, self._ikinci_denetimi(simdi, d))
         if self._sicrama_sonu is not None:
             if simdi < self._sicrama_sonu:
                 raise _Dur("Konum aniden değişti, 1 s tutarlı veri bekleniyor")
             self._sicrama_sonu = None
         if self._konum.kilit:
             raise _Dur(f"{self._konum.kilit}. Yerine bak ve onayla")
+        if self._ikinci.kilit:
+            raise _Dur(f"{self._ikinci.kilit}. Yerine bak ve onayla")
         return max(0.0, yas)
+
+    def _ikinci_denetimi(self, simdi, d) -> float:
+        """İkinci konum kaynağını işler, verisinin yaşını döndürür. Kaynak hiç yoksa 0."""
+        q = d.ikinci
+        if q is None:
+            if self._ikinci.var or self.profil.ikinci_gerekli:
+                raise _Dur("İkinci konum kaynağından veri yok")
+            return 0.0
+        if not isinstance(q, IkinciKonum) or not _zaman(q.t) or not _sonlu(q.x, q.y, q.yon):
+            raise _Dur("İkinci konum verisi bozuk")
+        yas = simdi - q.t
+        if yas > VERI_OMRU:
+            raise _Dur(f"İkinci konum verisi {_tr(yas)} s eski")
+        if yas < -GELECEK_PAYI:
+            raise _Dur("İkinci konum verisinin zamanı ileride görünüyor")
+        self._ikinci.olcum(q, d)
+        return yas
 
     def _komut_denetimi(self, simdi, k):
         if not isinstance(k, Komut) or not _sonlu(k.vx, k.vy, k.wz):
@@ -503,12 +540,15 @@ class Motor:
         etkin = self._etkin_izinler(d.t)
         v, w = math.hypot(k.vx, k.vy), abs(k.wz)
         merkez = (d.x, d.y)
-        # İki olasılık birden korunur: robot göründüğü yerde (kör yol paya eklenir), ya da konum
-        # donmuş ve robot örnek robotun olduğu yerde.
-        ax, ay, ayon = self._konum.aday or (d.x, d.y, d.yon)
-        sapma = math.remainder(ayon - d.yon, 2 * math.pi)
-        gercek = (ax, ay) if math.hypot(ax - d.x, ay - d.y) > 0.01 or abs(sapma) > 0.01 else None
-        gc, gs = math.cos(sapma), math.sin(sapma)
+        # Bütün olasılıklar birden korunur: robot göründüğü yerde (kör yol paya eklenir); konum
+        # donmuş ve robot örnek robotun olduğu yerde; ikinci kaynak doğru söylüyor.
+        adaylar = []        # (x, y, cos, sin, ek pay)
+        for q, ek in ((self._konum.aday, ADAY_PAYI * self._konum.gorulmeyen), (self._ikinci.yer, 0.0)):
+            if q is None:
+                continue
+            sapma = math.remainder(q[2] - d.yon, 2 * math.pi)
+            if math.hypot(q[0] - d.x, q[1] - d.y) > 0.01 or abs(sapma) > 0.01:
+                adaylar.append((q[0], q[1], math.cos(sapma), math.sin(sapma), ek))
         zarflar: dict[float, tuple] = {}
 
         def zarf(s):
@@ -516,18 +556,19 @@ class Motor:
                 zarflar[s] = self._zarf(d, k, s, yas, etkin)
             return zarflar[s]
 
-        def zarf_g(s):
-            return [(ax + gc * (x - d.x) - gs * (y - d.y), ay + gs * (x - d.x) + gc * (y - d.y)) for x, y in zarf(s)[0]]
+        def zarf_g(s, q):
+            ax, ay, c, sn, _ = q
+            return [(ax + c * (x - d.x) - sn * (y - d.y), ay + sn * (x - d.x) + c * (y - d.y)) for x, y in zarf(s)[0]]
 
         def sinira_uyan(c, ic):
             """Çokgenin sınırına uyan en büyük s. ic: robot içinde mi kalmalı?"""
             e = g.kenar_esikleri(merkez, c, gerek)
             s = self._en_buyuk(lambda s: g.esiklere_uyar(zarf(s)[0], e))
-            if s is not None and gercek:
-                if g.icinde(gercek, c) != ic:
+            for q in adaylar if s is not None else ():
+                if g.icinde(q[:2], c) != ic:
                     return 0.0
-                e2 = g.kenar_esikleri(gercek, c, p.govde + p.pay + ADAY_PAYI * self._konum.gorulmeyen)
-                s = min(s, self._en_buyuk(lambda s: g.esiklere_uyar(zarf_g(s), e2)) or 0.0)
+                e2 = g.kenar_esikleri(q[:2], c, p.govde + p.pay + q[4])
+                s = min(s, self._en_buyuk(lambda s, q=q, e2=e2: g.esiklere_uyar(zarf_g(s, q), e2)) or 0.0)
             return s
 
         sonuc = []          # (s, kural id, neden)
@@ -603,10 +644,10 @@ class Motor:
                         return u >= simdiki - 1e-9 or u - govde >= dur + ih * (sure - yas + iyas)
 
                     ekle(self._en_buyuk(uygun), r.id, uzak)
-                    if gercek:
-                        def uygun_g(s, i=i, ih=ih, dur=dur, simdiki=math.hypot(i.x - gercek[0], i.y - gercek[1]),
-                                    govde=govde - kor + ADAY_PAYI * self._konum.gorulmeyen):
-                            u = g.bolge_nokta_uzakligi(zarf_g(s), (i.x, i.y))
+                    for q in adaylar:
+                        def uygun_g(s, i=i, ih=ih, dur=dur, q=q, simdiki=math.hypot(i.x - q[0], i.y - q[1]),
+                                    govde=govde - kor + q[4]):
+                            u = g.bolge_nokta_uzakligi(zarf_g(s, q), (i.x, i.y))
                             return u >= simdiki - 1e-9 or u - govde >= dur + ih * (zarf(s)[1] - yas + iyas)
 
                         ekle(self._en_buyuk(uygun_g) or 0.0, r.id, uzak)
@@ -625,7 +666,7 @@ class Motor:
         # Yasak alanlar
         for r in self._yasak:
             c = r.veri["cokgen"]
-            if g.kutu_uzakligi(g.kutu(zarf(1.0)[0]), g.kutu(c)) > gerek + kor:
+            if g.kutu_uzakligi(g.kutu(zarf(1.0)[0]), g.kutu(c)) > gerek + kor + self._ikinci.fark:
                 continue                    # yakınında bile değil
             u0 = 0.0 if g.icinde(merkez, c) else g.bolge_sinir_uzakligi([merkez], c)
             if u0 < p.govde:

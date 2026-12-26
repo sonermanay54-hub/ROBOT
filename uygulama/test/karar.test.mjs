@@ -44,7 +44,7 @@ test("kapalı döngü: 300 rastgele sürüşte sanal robot hiçbir sınırı aş
   assert.ok(enAz >= 0 && enIns >= 0 && enHiz < 1e-6);
 });
 
-// Açık kusur (çekirdek 0.4.1): köşeye yakın donan robot taşabiliyor, bu 300 sürüşe denk gelmiyor. Bkz. test/cekirdek_bulgu/kose_donma.py
+// Yalnız tam donma. Tek eksende donan, oynayan ya da geciken konum çekirdek 0.5.0'da açık: test/cekirdek_bulgu/kismi_donma.py
 test("donmuş konum: gerçek robot yasak alana ve mekânın dışına girmez, çoğu kez kilitlenir, onayla açılır", () => {
   let rt = 7; const r = (a, b) => a + (b - a) * ((rt = (rt * 16807) % 2147483647) / 2147483647);
   const c = [[4, 3], [6, 3], [6, 5], [4, 5]], dosya = { surum: "0.1", mekan: { ad: "Oda", genislik: 10, derinlik: 8 }, kurallar: [{ id: "a", tur: "yasak_alan", ad: "A", etkin: true, cokgen: c }] };

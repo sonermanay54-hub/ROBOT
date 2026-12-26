@@ -133,7 +133,7 @@ def test_zaman_asimi_bilinince_uyarmaz():
     r.zaman_asimi = 0.5
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        gt = Gecit(motor(), r)
+        gt = Gecit(motor(profil=RobotProfili(ikinci_gerekli=True)), r)
         gt.baslat()
         gt.bitir()
     assert gt.uyarilar == ()  or gt.uyarilar == []

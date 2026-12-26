@@ -4,6 +4,7 @@ from datetime import datetime
 
 import pytest
 from ortak import KOK, Durum, Insan, Komut, Motor, RobotProfili
+from robot_siniri import IkinciKonum
 
 VAKALAR = json.loads((KOK / "ortak_vakalar.json").read_text(encoding="utf-8"))["vakalar"]
 
@@ -17,6 +18,8 @@ def test_vaka(ad):
         d = dict(a["durum"])
         d["insanlar"] = None if d["insanlar"] is None else tuple(Insan(**i) for i in d["insanlar"])
         d["saat"] = datetime.fromisoformat(d["saat"])
+        if d.get("ikinci"):
+            d["ikinci"] = IkinciKonum(**d["ikinci"])
         if a["sorumlu_sinyali"]:
             m.sorumlu_sinyali(d["t"], d["t"], a["sorumlu_sinyali"])
         z, b = m.karar_ver(d["t"], Durum(**d), Komut(**a["komut"])), a["beklenen"]

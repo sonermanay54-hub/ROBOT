@@ -89,6 +89,9 @@ class Gecit:
                                  "bağlantıya zaman_asimi olarak yazın.")
         elif asim > 1.0:
             self.uyarilar.append(f"Robotun zaman aşımı {asim:g} s: program ölürse robot bu süre daha gider.")
+        if not motor.profil.ikinci_gerekli:
+            self.uyarilar.append("Tek konum kaynağı yeterli sayılıyor. İkincisi gelmezse baştan kaymış ya da geç gelen konum ve "
+                                 "küçük yön hatası YAKALANMAZ. İkinci kaynağı Durum.ikinci ile verin, profilde ikinci_gerekli açın.")
         if kayit is not None and getattr(kayit, "govde", 0) is None:
             kayit.govde = motor.profil.govde + INSAN_YARICAPI
 
