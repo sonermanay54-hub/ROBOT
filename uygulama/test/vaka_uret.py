@@ -1,5 +1,5 @@
 """Çekirdeği (../cekirdek) rastgele ve kapalı döngü vakalarda çalıştırır, sonucu JSON yazar.
-Sonra karsilastir.mjs aynı vakaları uygulamanın motorunda yineler.  python3 vaka_uret.py CIKTI.json"""
+Sonra karsilastir.mjs aynı vakaları uygulamanın motorunda yineler.  python3 vaka_uret.py CIKTI.json [tohum]"""
 import json, math, random, sys
 from pathlib import Path
 sys.dont_write_bytecode = True
@@ -11,7 +11,7 @@ from robot_siniri.kurallar import kurallari_coz, KuralHatasi  # noqa: E402
 from robot_siniri.kayit import Kayit  # noqa: E402
 import tempfile
 from dataclasses import replace
-R = random.Random(11); r = R.uniform
+R = random.Random(int(sys.argv[2]) if len(sys.argv) > 2 else 11); r = R.uniform
 GUN0 = datetime(2000, 1, 1)     # motorun saat farkını ölçtüğü başlangıç
 
 def cokgen():
@@ -73,6 +73,27 @@ for n in range(60):     # kapalı döngü, durum motorda birikir; telefon ara ar
         d = s.durum(); ko = Komut(*v, t=t, sira=i + 1); c = s.adim(0, durum=d, komut=ko); ad.append([t, dj(d, 0), kj(ko), cj(c)])
     diziler.append({"dosya": json.loads(f), "profil": p, "adimlar": ad})
 
+for n in range(120):    # konum bekçisi: donmuş, yönü yanlış, kaymış veya sıçrayan konum; ağır robot; geciken karar; insan onayı
+    ks = [hiz(r(.4, 1.0), "h")] + ([yasak(cokgen(), "y")] if n % 3 else []) + ([insan(2, .8, "n")] if n % 4 == 1 else [])
+    p = {"erisim": R.choice([0.0, .68]), "hizlanma": R.choice([2.0, 1.0, .5]), "kor_yol": R.choice([.6, .4]), "en_kucuk_hiz": R.choice([.05, .1])}
+    m = Motor.metinden(f := dosya(*ks), replace(PROFIL, **p)); s = Sanal(m, r(2, 8), r(2, 6), r(-3, 3), hizlanma=R.choice([2.0, .6]), gecikme=R.choice([.15, .15, .4])); s.insanlar = (Insan(r(0,10), r(0,8), .3, R.choice([0.0, .2])),)
+    ad, v, tur, bas, don = [], (0, 0, 0), n % 6, R.randint(20, 90), None
+    for i in range(200):
+        if i % 40 == 0: v = (r(-1, 1.4), r(-.5, .5), r(-1, 1) if R.random() < .6 else 0.0)
+        if R.random() < .02: [s._fizik() for _ in range(R.randint(1, 30))]
+        d = s.durum()
+        if i >= bas:
+            don = don or d
+            if tur == 1: d = replace(d, x=don.x, y=don.y, yon=don.yon, vx=0.0, vy=0.0, wz=0.0)
+            if tur == 2: d = replace(d, x=don.x, y=don.y, yon=don.yon)
+            if tur == 3: d = replace(d, yon=d.yon + 1.05)
+            if tur == 4: d = replace(d, x=d.x + .012 * (i - bas))
+            if tur == 5 and i > bas + 5: d = replace(d, x=d.x + 1.5)
+        if R.random() < .05: d = replace(d, t=d.t - .05)
+        if R.random() < .03: m.konumu_onayla(); ad.append(["konum", s.t])
+        ko = Komut(*v, t=s.t, sira=i + 1); t = s.t; c = s.adim(0, durum=d, komut=ko); ad.append([t, dj(d, 0), kj(ko), cj(c)])
+    diziler.append({"dosya": json.loads(f), "profil": p, "adimlar": ad})
+
 iyi = json.loads(dosya(yasak([[1,1],[2,1],[2,2]], "a"), hiz(.5, "b"), insan(2, 1, "c"), saat("22:00", "08:00", "d"), eklem(-45, 90, id="e"), sorumlu(2, "f")))
 dosyalar = []
 def bak(m):
@@ -94,7 +115,7 @@ for m in [ham.replace('"azami_hiz": 0.5', '"azami_hiz": 0.5, "azami_hiz": 3'), h
 
 with tempfile.TemporaryDirectory() as g:
     with Kayit(Path(g) / "o.jsonl", aralik=0) as ky:
-        for a in [q for q in diziler[KAPALI]["adimlar"] if q[0] != "sinyal" and q[0] != "onay"][:60]:
+        for a in [q for q in diziler[KAPALI]["adimlar"] if not isinstance(q[0], str)][:60]:
             k = a[2]; c = a[3]
             ky.ekle(a[0], Komut(float("nan") if len(k) and a[0] > 1 else k["vx"], k["vy"], k["wz"]), Karar(c["karar"], c["vx"], c["vy"], c["wz"], tuple(c["kural"]), c["neden"], {}, c["alarm"]), (a[1]["x"], a[1]["y"]))
     kayit = (Path(g) / "o.jsonl").read_text("utf-8")

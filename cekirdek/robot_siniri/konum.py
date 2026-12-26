@@ -21,6 +21,7 @@ BLOK = 0.5              # s, silme bu aralıktaki net yola göre yapılır (gür
 SILME_BOY = 1.0         # her metre gerçek ilerleme, gidiş yönündeki farkın bu kadarını siler (gecikme, kayma)
 SILME_EN = 0.15         # yana doğru farkın bu kadarını siler (yanlış yön yana doğru fark biriktirir)
 PENCERE = 1.5           # s
+OLCUM_ARASI = 0.5       # s, iki ölçüm bundan seyrekse (robot durdurulmuştu) aradaki hız bilinmez sayılır
 DONUS_KORLUGU = 1.0     # radyan
 DONUS_KAYMASI = 0.05    # rad/s, düz giderken bu kadar kendiliğinden sapma olağan sayılır
 
@@ -45,6 +46,7 @@ class KonumBekcisi:
         self.kayip = 0.0            # m
         self.donus_kaybi = 0.0      # rad
         self._blok = None           # (t, x, y, yön)
+        self._sayilan = self._sayilan_w = 0.0   # bu blokta silmeye sayılmış ilerleme
         self._pencere = deque()     # (t, x, y, Sx, Sy)
         self._S = (0.0, 0.0)
 
@@ -70,6 +72,8 @@ class KonumBekcisi:
         p = self.p
         dx = dy = donus = 0.0
         izinler = list(self._izinler)
+        if self._izin_an is not None:       # sonraki karar geciktiyse bekçi çoktan durdurdu
+            izinler.append((self._izin_an + p.en_uzun_dongu, 0.0, 0.0, 0.0))
         n = max(1, math.ceil(min(t1 - t0, 2.0) / 0.025))
         h = (t1 - t0) / n
         j = 0
@@ -112,18 +116,24 @@ class KonumBekcisi:
         fx, fy, fw = self._fark[0] + rx - dx, self._fark[1] + ry - dy, self._fark_w + rw - dyon
         if self._blok is None:
             self._blok = (o.t, o.x, o.y, o.yon)
+        # Silme, ilerleme görüldüğü anda yapılır: konum tam blok ortasında donarsa,
+        # donmadan önceki ilerleme donduktan sonra biriken farkı silemez.
+        bx, by = d.x - self._blok[1], d.y - self._blok[2]
+        net = math.hypot(bx, by)
+        net_w = abs(math.remainder(d.yon - self._blok[3], 2 * math.pi))
+        yeni = max(0.0, net - 0.05 - self._sayilan)
+        if yeni > 0:                        # farkı gidiş doğrultusuna ve ona dik olana ayır
+            self._sayilan += yeni
+            ux, uy = bx / net, by / net
+            boy, en = fx * ux + fy * uy, fy * ux - fx * uy
+            boy = math.copysign(max(0.0, abs(boy) - SILME_BOY * yeni), boy)
+            en = math.copysign(max(0.0, abs(en) - SILME_EN * yeni), en)
+            fx, fy = boy * ux - en * uy, boy * uy + en * ux
+        yeni_w = max(0.0, net_w - 0.05 - self._sayilan_w)
+        self._sayilan_w += yeni_w
+        fw = math.copysign(max(0.0, abs(fw) - SILME_BOY * yeni_w), fw)
         if d.t - self._blok[0] >= BLOK:
-            bx, by = d.x - self._blok[1], d.y - self._blok[2]
-            net = math.hypot(bx, by)
-            net_w = max(0.0, abs(math.remainder(d.yon - self._blok[3], 2 * math.pi)) - 0.05)
-            if net > 0.05:                  # farkı gidiş doğrultusuna ve ona dik olana ayır
-                ux, uy = bx / net, by / net
-                boy, en = fx * ux + fy * uy, fy * ux - fx * uy
-                boy = math.copysign(max(0.0, abs(boy) - SILME_BOY * (net - 0.05)), boy)
-                en = math.copysign(max(0.0, abs(en) - SILME_EN * (net - 0.05)), en)
-                fx, fy = boy * ux - en * uy, boy * uy + en * ux
-            fw = math.copysign(max(0.0, abs(fw) - SILME_BOY * net_w), fw)
-            self._blok = (d.t, d.x, d.y, d.yon)
+            self._blok, self._sayilan, self._sayilan_w = (d.t, d.x, d.y, d.yon), 0.0, 0.0
         fw = math.copysign(max(0.0, abs(fw) - DONUS_KAYMASI * dt), fw)
         self._fark, self._fark_w = (fx, fy), fw
         self.kayip, self.donus_kaybi = math.hypot(fx, fy), abs(fw)
@@ -133,6 +143,10 @@ class KonumBekcisi:
             self._kilitle("Robot komuttaki gibi dönmüyor görünüyor: takıldı ya da yönü yanlış")
 
         # 2. ölçülen hız ile konum
+        if dt > OLCUM_ARASI:                # arada hızı görmedik, toplanamaz: pencere baştan
+            self._pencere.clear()
+            self._pencere.append((d.t, d.x, d.y, *self._S))
+            return
         vx, vy = (o.vx + d.vx) / 2, (o.vy + d.vy) / 2
         self._S = (self._S[0] + (c * vx - s * vy) * dt, self._S[1] + (s * vx + c * vy) * dt)
         w = self._pencere

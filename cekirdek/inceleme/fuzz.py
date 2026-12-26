@@ -28,6 +28,9 @@ Hareket kipleri (hepsinde robot tam profildeki gibi fren yapar ve gecikir):
             _agir_olculu: aynı robot, bu değerler profile yazılmış. _kayan: gidişin
             %15'i kaybolur, yön ağır sapar. _engel: görünmez engele dayanır. _donuk ve _yon:
             konum bozuk; "kilit_yol" kilide kadar gerçekte gidilen yolun toplamı (m)
+  donma     robot rastgele açıyla bir kenara veya yasak alana dosdoğru sürülür; konum yolda, ölçüm
+            bloğunun rastgele bir anında donar (hız doğru, sıfır ya da son değerinde). Yalnız robotun
+            profildeki kadar hızlı kalktığı durum
   baglanti  geçit gerçek zamanda çalışır, "uygula" rastgele takılır; "dur" zamanında gitti mi?
 Her kipte "kilit" sayacı, konum bekçisinin kilitlediği bölüm sayısıdır.
 Diğer: geometri (shapely ile fark), girdi (tuhaf değerler, sözleşme değişmezleri)
@@ -337,6 +340,34 @@ def olagan_bolumu(arg):
     return kip, tohum, {}, say
 
 
+def donma_bolumu(arg):
+    """Dosdoğru sınıra sürüş, donma anı serbest (döngüye de bloğa da hizalı değil)."""
+    kip, tohum, _ = arg
+    r, P, say = random.Random(f"donma:{tohum}"), M.RobotProfili(), Counter()
+    yasak = [[9.6, 0], [12, 0], [12, 8], [9.6, 8]] if r.random() < 0.5 else None
+    m = M.Motor.metinden(json.dumps({"surum": "0.1", "mekan": {"ad": "m", "genislik": 12 if yasak else 9.6, "derinlik": 8},
+                         "kurallar": [{"id": "y", "tur": "yasak_alan", "ad": "Y", "etkin": True, "cokgen": yasak}] if yasak else []}), P)
+    gidis, yon, v = r.uniform(-0.5, 0.5), r.uniform(-3, 3), r.uniform(0.3, 1.0)
+    robot = Robot(r.uniform(4, 8), 4.0, yon, P, r.uniform(1.0, P.hizlanma))
+    an, tur, don, son = r.uniform(0.2, 4), r.choice(["dogru", "sifir", "son"]), None, None
+    k = v * math.cos(gidis - yon), v * math.sin(gidis - yon)
+    for i in range(200):
+        robot.ilerle(r.randrange(1, 11) * FIZIK_DT if i == 0 else P.dongu)
+        d = (robot.x, robot.y, robot.a, robot.vx, robot.vy, robot.w)
+        if robot.t >= an:
+            don = don or son or d
+            d = (*don[:3], *{"dogru": d[3:], "sifir": (0.0, 0.0, 0.0), "son": don[3:]}[tur])
+        son = d
+        z = m.karar_ver(robot.t, M.Durum(robot.t, *d), M.Komut(*k, 0.0, t=robot.t, sira=i))
+        say[z.karar] += 1
+        robot.ver((z.vx, z.vy, z.wz))
+    say["kilit"] += m._konum.kilit is not None
+    robot.ver((0.0, 0.0, 0.0))
+    robot.ilerle(2.0)
+    u = min(min(9.6 - x, *((8 - y, y) if not yasak else (9, 9))) for x, y in robot.iz) - P.yaricap
+    return kip, tohum, ({"sinir": -u} if u < -TOLERANS else {}), say
+
+
 def kose_bolumu(arg):
     """Boş alanda ileri koş, sonra yana kır; kutunun köşesi yolun birleşiminde durur."""
     kip, tohum, _ = arg
@@ -499,10 +530,10 @@ def main():
     a.add_argument("--tohum", type=int, default=1, help="ilk tohum")
     a.add_argument("--adim", type=int, default=160, help="bölüm başına döngü")
     a.add_argument("--surec", type=int, default=3)
-    a.add_argument("--kip", default="taze", choices=HAREKET + KOSE + OLAGAN + ("geometri", "girdi", "baglanti"))
+    a.add_argument("--kip", default="taze", choices=HAREKET + KOSE + OLAGAN + ("geometri", "girdi", "baglanti", "donma"))
     a.add_argument("--paket", default=str(Path(__file__).resolve().parents[1]))
     o = a.parse_args()
-    is_ = {"geometri": geometri_bolumu, "girdi": girdi_bolumu, "baglanti": baglanti_bolumu,
+    is_ = {"geometri": geometri_bolumu, "girdi": girdi_bolumu, "baglanti": baglanti_bolumu, "donma": donma_bolumu,
            **dict.fromkeys(KOSE, kose_bolumu), **dict.fromkeys(OLAGAN, olagan_bolumu)}.get(o.kip, bolum)
     isler = [(o.kip, o.tohum + i, o.adim) for i in range(o.bolum)]
     bas, say, kotu = time.time(), Counter(), []

@@ -43,3 +43,25 @@ test("kapalı döngü: 300 rastgele sürüşte sanal robot hiçbir sınırı aş
   console.log("en küçük pay (m): alan", enAz.toFixed(4), "durma mesafesi", enIns.toFixed(4), "hız aşımı", enHiz.toFixed(4));
   assert.ok(enAz >= 0 && enIns >= 0 && enHiz < 1e-6);
 });
+
+test("donmuş konum: gerçek robot sınırı birkaç santimden çok geçmez, çoğu kez kilitlenir, onayla açılır", () => {
+  let rt = 7; const r = (a, b) => a + (b - a) * ((rt = (rt * 16807) % 2147483647) / 2147483647);
+  const c = [[4, 3], [6, 3], [6, 5], [4, 5]], dosya = { surum: "0.1", mekan: { ad: "Oda", genislik: 10, derinlik: 8 }, kurallar: [{ id: "a", tur: "yasak_alan", ad: "A", etkin: true, cokgen: c }] };
+  let enAz = Infinity, kilitli = 0, enYol = 0; const N = 300;
+  for (let n = 0; n < N; n++) {
+    const m = new R.Motor(dosya); let rob, sira = 0, t = 0, don = null;
+    do rob = B.robot(r(.8, 9.2), r(.8, 7.2), r(-3, 3)); while (R.icinde([rob.x, rob.y], c) || R.bolgeSinir([[rob.x, rob.y]], c) < .6);
+    const hedef = n % 2 ? [5, 4] : [rob.x < 5 ? -3 : 13, rob.y], an = r(.6, 2.5);
+    for (let i = 0; i < 240; i++, t += B.DT) {
+      if (!don && t >= an) don = { x: rob.x, y: rob.y, yon: rob.yon };
+      const yer = don || rob, hiz = don && n % 3 ? { vx: 0, vy: 0, wz: 0 } : { vx: rob.vx, vy: rob.vy, wz: rob.wz };
+      const k = m.kararVer(t, { t, x: yer.x, y: yer.y, yon: yer.yon, ...hiz, insanlar: [], insan_t: t, saat: 50000 + t }, { ...(B.surucu(yer, hedef, 1) || { vx: 0, vy: 0, wz: 0 }), t, sira: ++sira });
+      B.ilerlet(rob, k);
+      enAz = Math.min(enAz, (R.icinde([rob.x, rob.y], c) ? -1 : R.bolgeSinir([[rob.x, rob.y]], c)) - .4, rob.x - .4, rob.y - .4, 9.6 - rob.x, 7.6 - rob.y);
+      if (don) enYol = Math.max(enYol, Math.hypot(rob.x - don.x, rob.y - don.y));
+    }
+    if (m.konum.kilit) { kilitli++; m.konumuOnayla(); assert.equal(m.konum.kilit, null); }
+  }
+  console.log({ donmus_en_az_aciklik: +enAz.toFixed(4), kilitlenen: kilitli, deneme: N, en_uzun_kor_yol: +enYol.toFixed(2) });
+  assert.ok(enAz > -.05, "çekirdek 0.4.0'ın bilinen açığı en çok birkaç cm: test/cekirdek_bulgu/donma_ani.py"); assert.ok(kilitli > N / 3);
+});

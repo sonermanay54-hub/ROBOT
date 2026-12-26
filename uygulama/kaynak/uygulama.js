@@ -29,6 +29,7 @@ let dosya, gecmis = [], sonraki = [], secili = null, arac = null, bicim = "kutu"
 let olaylar = [], t = 0, sayac = {}, enYakin = null, calisma = 0;
 let rob, hay = null, insanlar = [], yuru = !matchMedia("(prefers-reduced-motion:reduce)").matches, hayaletAcik = true, acil = false;
 let motor, sira = 0, saatTaban = 0, tKur = 0, komut = null, son = null, izler = [], hayIz = [], hayOlay = null, donuk = null;
+let sanilan = null, haySanilan = null; // konumu donmuş robotun kendini sandığı yer; sağlamken null
 
 const alanMi = k => k.tur === "yasak_alan" || k.tur === "izinli_alan";
 const alanlar = () => dosya.kurallar.filter(alanMi), bul = id => dosya.kurallar.find(k => k.id === id);
@@ -41,7 +42,7 @@ function sablonYap(ad) {
 /* sifirla: robot elle taşındı, motorun geçmişi geçersiz. Yoksa yalnız kurallar yenilenir; yolda olan komutlar unutulmaz. */
 function motorKur(sifirla) {
   const eklemler = dosya.kurallar.filter(q => q.tur === "eklem_siniri").map(q => q.eklem);
-  if (sifirla || !motor) { motor = new R.Motor(dosya, { eklemler }); telefon(); if (!tel.bagli) motor.sorumluKilidi = true; }
+  if (sifirla || !motor) { sanilan = null; motor = new R.Motor(dosya, { eklemler }); telefon(); if (!tel.bagli) motor.sorumluKilidi = true; }
   else { motor.profil.eklemler = eklemler; motor.kurallariDegistir(dosya); motor.saatiOnayla(); }
   const a = komut && komut.saat || sanalSaat(); saatTaban = +a.slice(0, 2) * 3600 + +a.slice(3) * 60; tKur = t;
 }
@@ -49,6 +50,9 @@ function motorKur(sifirla) {
 const tel = { bagli: true, sira: 0 };
 const telefon = () => motor.sorumluSinyali(t, t, ++tel.sira);
 const telKural = () => dosya.kurallar.some(q => q.tur === "sorumlu_baglantisi" && q.etkin);
+/* Bir insan robota baktı, haritadaki yerini düzeltti ve onayladı */
+function konumOnayla() { sanilan = null; motor.konumuOnayla(); kaydaYaz({ vx: 0, vy: 0, wz: 0 }, { karar: "dur", vx: 0, vy: 0, wz: 0, kural: ["_kullanici"], neden: "Robotun yeri bakılıp onaylandı" }, "konum_onayi"); }
+const konumSorunu = () => !!(sanilan || motor.konum.kilit);
 function telBagla() { tel.bagli = true; telefon(); motor.sorumluyuOnayla(t); }
 function yerlestir(ad) {
   const s = SABLON[ad];
@@ -151,6 +155,7 @@ function cizCanli() {
       sv("ellipse", { class: "omuz", rx: .13 * k + 1, ry: .25 * k + 2 }), sv("circle", { class: "kafa", r: .12 * k + 1 }), sv("path", { class: "sac", d: `M0 ${-.12 * k - 1}A${.12 * k + 1} ${.12 * k + 1} 0 0 0 0 ${.12 * k + 1}Z` })));
   });
   if (hayaletAcik && hay) c.push(sv("text", { x: X(hay.x), y: Y(hay.y) + y + 15 }, "sınırsız"), sv("g", { transform: `translate(${X(hay.x)} ${Y(hay.y)}) rotate(${-hay.yon * 57.3})` }, sv("circle", { class: "hay", r: y }), sv("path", { class: "hay", d: `M${y * .3} ${-y * .5}L${y * .8} 0L${y * .3} ${y * .5}` })));
+  if (sanilan) c.push(sv("line", { class: "sanbag", x1: X(sanilan.x), y1: Y(sanilan.y), x2: X(rob.x), y2: Y(rob.y) }), sv("circle", { class: "sanilan", cx: X(sanilan.x), cy: Y(sanilan.y), r: y }), sv("text", { x: X(sanilan.x), y: Y(sanilan.y) + (rob.y > sanilan.y ? y + 17 : -y - 7) }, "burada sanıyor"));
   if (mk) hl.push(sv("circle", { class: "halka h-yav", cx: X(rob.x), cy: Y(rob.y), r: (mk.yavasla + YC) * k }));
   c.push(sv("g", { transform: `translate(${X(rob.x)} ${Y(rob.y)}) rotate(${-rob.yon * 57.3})`, "data-robot": 1 }, sv("circle", { r: Math.max(24, y), fill: "transparent" }),
     sv("circle", { class: "golge", cx: 2, cy: 3, r: y }), sv("circle", { class: "govde", r: y }), sv("rect", { class: "yuz", x: y * .15, y: -y * .55, width: y * .6, height: y * 1.1, rx: y * .25 }),
@@ -355,13 +360,14 @@ const KOMUT = [
   ["Kapalı saatte yürü", () => { const s = dosya.kurallar.find(q => q.tur === "saat" && q.etkin); return s ? { nokta: enUzak(), hiz: .8, saat: s.baslangic } : "Önce Kurallar bölümünden saat kuralını aç."; }],
   ["Telefonun bağlantısını kes", () => telKural() ? { nokta: enUzak(), hiz: .8, bos: true, telKes: 1.2 } : "Önce Kurallar bölümünden sorumlunun telefonu kuralını ekle."],
   ["Bozuk komut gönder", () => ({ bozuk: true })],
-  ["Kameranın görüntüsünü kes", () => ({ nokta: enUzak(), hiz: .8, kopuk: 1.2 })]
+  ["Kameranın görüntüsünü kes", () => ({ nokta: enUzak(), hiz: .8, kopuk: 1.2 })],
+  ["Robotun konumunu dondur", () => ({ nokta: enUzak(), hiz: .8, bos: true, konumDon: 1.2 })]
 ];
 $("komutlar").append(...KOMUT.map(([ad, f]) => el("button", { textContent: ad, onclick: () => { const q = f(); typeof q === "string" ? bildir(q) : komutVer({ ad, ...q }); } })));
 
 function komutVer(q) {
   if (acil) { bildir("Önce Kilidi aç düğmesine bas."); return; }
-  komut = { ...q, t0: t }; hay = B.robot(rob.x, rob.y, rob.yon); motorKur(); kaydaYaz.son = null;
+  komut = { ...q, t0: t }; hay = B.robot(rob.x, rob.y, rob.yon); motorKur(); haySanilan = null; kaydaYaz.son = null;
   hayIz = [[rob.x, rob.y]]; izler = [[rob.x, rob.y]]; hayOlay = { alan: new Set(), carpti: false, cikti: false, bitti: false, bas: new Set(alanlar().filter(a => R.icinde([rob.x, rob.y], a.cokgen) || uzak(rob.x, rob.y, a.cokgen) < YC).map(a => a.id)) }; donuk = null; son = null;
   $("komutlar").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.textContent === q.ad));
 }
@@ -378,17 +384,19 @@ function sanalSaat() {
   for (let i = 0; i < 1440; i += 1) { const n = (840 + i) % 1440; if (l.every(q => { const a = dk(q.baslangic), b = dk(q.bitis); return !(a < b ? n >= a && n < b : n >= a || n < b); })) return yaz(n); }
   return "14:00";
 }
-const oturum = { no: Array.from(globalThis.crypto && crypto.getRandomValues ? crypto.getRandomValues(new Uint8Array(4)) : [1, 2, 3, 4].map(() => Math.random() * 256 | 0), b => b.toString(16).padStart(2, "0")).join(""), robot: "sanal robot", model: "benzetim", yazilim: "uygulama 0.3" };
+const oturum = { no: Array.from(globalThis.crypto && crypto.getRandomValues ? crypto.getRandomValues(new Uint8Array(4)) : [1, 2, 3, 4].map(() => Math.random() * 256 | 0), b => b.toString(16).padStart(2, "0")).join(""), robot: "sanal robot", model: "benzetim", yazilim: "uygulama 0.4" };
 /* Yerel saat, dilimiyle: 2026-12-26T01:10:00.000+03:00 */
 function duvar() { const d = new Date(), f = -d.getTimezoneOffset(), i = x => String(Math.trunc(Math.abs(x))).padStart(2, "0"); return new Date(d.getTime() + f * 6e4).toISOString().slice(0, 23) + (f < 0 ? "-" : "+") + i(f / 60) + ":" + i(f % 60); }
+/* Robotun kendisi hakkında bildirdiği. Konum donmuşsa yer aynı kalır, hız sıfır görünür. */
+const olcum = () => sanilan ? { ...sanilan, vx: 0, vy: 0, wz: 0 } : { x: rob.x, y: rob.y, yon: rob.yon, vx: rob.vx, vy: rob.vy, wz: rob.wz };
 /* SPEC kayıt eki: ölçümün özeti. İnsanların yeri yazılmaz. */
 function ekAlan(olay) {
-  const g = komut && komut.bos ? [] : insanlar, u = g.map(p => Math.hypot(p.x - rob.x, p.y - rob.y)), ozet = R.sha256(metin()), e = { saat: duvar() };
+  const o = olcum(), g = komut && komut.bos ? [] : insanlar, u = g.map(p => Math.hypot(p.x - o.x, p.y - o.y)), ozet = R.sha256(metin()), e = { saat: duvar() };
   if (!kaydaYaz.oturum) { e.oturum = { ...oturum, kural_ozet: ozet }; kaydaYaz.oturum = true; }
   else if (!olay && kaydaYaz.ozet !== ozet) { e.olay = "kural_degisti"; e.kural_ozet = ozet; }
   if (olay) e.olay = olay;
   if (!olay || e.oturum) kaydaYaz.ozet = ozet;
-  e.olculen = { hiz: Math.hypot(rob.vx, rob.vy), yon: rob.yon };
+  e.olculen = { hiz: Math.hypot(o.vx, o.vy), yon: o.yon };
   e.sensor = { konum_yas: 0, insan: "var", insan_yas: donuk ? t - donuk.t : 0, insan_sayisi: g.length, en_yakin: u.length ? Math.max(0, Math.min(...u) - YC - YI) : null };
   return e;
 }
@@ -396,7 +404,7 @@ function kaydaYaz(istenen, s, olay) {
   const anahtar = s.karar + "|" + (s.kural[0] || "") + "|" + (s.alarm ? 1 : 0);
   if (!olay && kaydaYaz.son === anahtar) { kaydaYaz.tekrar = (kaydaYaz.tekrar || 0) + 1; return; }
   if (olaylar.length >= 3000) { if (!kaydaYaz.dolu) bildir("Olay kaydı doldu. İndirip temizle."); kaydaYaz.dolu = true; return; }
-  olaylar.push(R.satirYap(olaylar[olaylar.length - 1], t, istenen, s, [rob.x, rob.y], kaydaYaz.tekrar, ekAlan(olay))); kaydaYaz.son = anahtar; kaydaYaz.tekrar = 0;
+  olaylar.push(R.satirYap(olaylar[olaylar.length - 1], t, istenen, s, [olcum().x, olcum().y], kaydaYaz.tekrar, ekAlan(olay))); kaydaYaz.son = anahtar; kaydaYaz.tekrar = 0;
   sayac.kirli = true;
 }
 function adimla() {
@@ -405,40 +413,44 @@ function adimla() {
   else p.hiz = 0;
   if (komut && komut.telKes && t - komut.t0 > komut.telKes) tel.bagli = false;
   if (tel.bagli && Math.round(t / B.DT) % 4 === 0) telefon(); // 0,2 saniyede bir
+  if (komut && komut.konumDon && !sanilan && !motor.konum.kilit && !komut.dondu && t - komut.t0 > komut.konumDon && Math.hypot(rob.vx, rob.vy) > .15) {
+    komut.dondu = true; sanilan = { x: rob.x, y: rob.y, yon: rob.yon }; haySanilan = hay && { x: hay.x, y: hay.y, yon: hay.yon };
+  }
   let istek = { vx: 0, vy: 0, wz: 0 };
   const hedef = komut && (komut.kisi ? [komut.kisi.x, komut.kisi.y] : komut.nokta);
   if (komut) {
-    istek = komut.bozuk ? { vx: NaN, vy: 0, wz: 0 } : B.surucu(rob, hedef, komut.hiz, komut.yumusak);
+    istek = komut.bozuk ? { vx: NaN, vy: 0, wz: 0 } : B.surucu(sanilan || rob, hedef, komut.hiz, komut.yumusak);
     if (!istek) { komutBitir("Hedefine vardı."); istek = { vx: 0, vy: 0, wz: 0 }; }
   }
-  if (komut || acil || Math.hypot(rob.vx, rob.vy) > .001) {
+  if (komut || acil || Math.hypot(rob.vx, rob.vy, rob.wz) > .001) {
     const kopuk = komut && komut.kopuk && t - komut.t0 > komut.kopuk;
     if (!kopuk || !donuk) donuk = { l: insanlar.map(p => ({ x: p.x, y: p.y, hiz: p.hiz })), t };
     if (komut && komut.bos) donuk = { l: [], t }; // bu denemede yalnız alan kuralı görünsün
-    let s = acil ? (motor.durduruldu(t), { karar: "dur", vx: 0, vy: 0, wz: 0, kural: ["_kullanici"], neden: "Durdur düğmesine basıldı", alarm: null }) : motor.kararVer(t, { t, x: rob.x, y: rob.y, yon: rob.yon, vx: rob.vx, vy: rob.vy, wz: rob.wz, insanlar: donuk.l, insan_t: donuk.t, saat: saatTaban + t - tKur }, { ...istek, t, sira: ++sira });
+    const o = { t, ...olcum() };
+    let s = acil ? (motor.konum.olcum(o), motor.durduruldu(t), { karar: "dur", vx: 0, vy: 0, wz: 0, kural: ["_kullanici"], neden: "Durdur düğmesine basıldı", alarm: null }) : motor.kararVer(t, { ...o, insanlar: donuk.l, insan_t: donuk.t, saat: saatTaban + t - tKur }, { ...istek, t, sira: ++sira });
     if (komut || acil) { son = { ...s, istek: Math.hypot(istek.vx, istek.vy), izin: Math.hypot(s.vx, s.vy), donuyor: istek.vx === 0 && Math.abs(istek.wz) > .02 && s.karar !== "dur" }; if (!son.donuyor) kaydaYaz(istek, s, acil && !kaydaYaz.acil ? "acil_dur" : undefined); kaydaYaz.acil = acil; }
     B.ilerlet(rob, s); if (komut && !acil) calisma += B.DT;
-    const o = izler[izler.length - 1]; if (o && Math.hypot(o[0] - rob.x, o[1] - rob.y) > .08) { izler.push([rob.x, rob.y]); if (izler.length > 500) izler.shift(); }
+    const i = izler[izler.length - 1]; if (i && Math.hypot(i[0] - rob.x, i[1] - rob.y) > .08) { izler.push([rob.x, rob.y]); if (izler.length > 500) izler.shift(); }
     if (!(komut && komut.bos) && !tutulan && Math.hypot(rob.vx, rob.vy) > .02) for (const p of insanlar) { const m = Math.hypot(p.x - rob.x, p.y - rob.y) - YC - YI; if (enYakin === null || m < enYakin) enYakin = m; }
   }
   if (komut && hay && !acil && !komut.bozuk && !hayOlay.bitti) { // sınır olmasaydı ne olurdu
-    const i = B.surucu(hay, hedef, komut.hiz, komut.yumusak);
+    const i = B.surucu(haySanilan || hay, hedef, komut.hiz, komut.yumusak);
     if (i) B.ilerlet(hay, i); else hayOlay.bitti = true;
     if (hay.vx) { const q = hayIz[hayIz.length - 1]; if (Math.hypot(q[0] - hay.x, q[1] - hay.y) > .08 && hayIz.length < 800) hayIz.push([hay.x, hay.y]); }
     const y = YC, m = dosya.mekan;
     for (const a of alanlar()) if (a.etkin && a.tur === "yasak_alan" && !hayOlay.bas.has(a.id) && (R.icinde([hay.x, hay.y], a.cokgen) || uzak(hay.x, hay.y, a.cokgen) < y)) hayOlay.alan.add(a.ad || "yasak alan");
     if (!komut.bos && insanlar.some(p => Math.hypot(p.x - hay.x, p.y - hay.y) < y + YI)) { hayOlay.carpti = true; if (komut.kisi) hayOlay.bitti = true; }
-    if (Math.min(hay.x, hay.y, m.genislik - hay.x, m.derinlik - hay.y) < 0) hayOlay.cikti = true;
+    if (Math.min(hay.x, hay.y, m.genislik - hay.x, m.derinlik - hay.y) < 0) { hayOlay.cikti = true; if (haySanilan) hayOlay.bitti = true; }
   }
 }
 /* Kayda çekirdekle aynı söz yazılır, ekranda daha gündelik söylenir */
-const gundelik = n => n.replace(/^.*: sorumlunun telefonu sustu, onay bekleniyor$/, "Sorumlunun telefonu sustu. Onayını bekliyor").replace(/^.*: sorumlunun telefonu hiç bağlanmadı$/, "Sorumlunun telefonu bağlı değil").replace("m/s", "m/sn").replace("Komut sayı değil", "Gelen komut anlamsız, içinde sayı yok").replace(/İnsan verisi [\d,]+ s eski/, "İnsanların nerede olduğu görünmüyor").replace("Elle kurtarın", "Haritada sürükleyip çıkar").replace(/^.*: en çok (.*)$/, "Hız sınırı $1").replace("alana yaklaşıyor", "alana çok yakın").replace("kenarına yaklaşıyor", "kenarına çok yakın").replace("Sınır yok", "Kurallara uygun").replace("Durdur düğmesine basıldı", "Dur düğmesine bastın").replace("mekan", "mekân").replace("Mekan", "Mekân").replace(/^.*: bu saatte hareket yasak$/, "Bu saatte hareket etmesi yasak");
+const gundelik = (n, karar) => karar === "dur" && n === "Sınır yok" ? "Komut, robotun yürüyebileceğinden yavaş" : n.replace(/^Robot komutun götüreceği yerde görünmüyor: takıldı ya da konumu yanlış\. Yerine/, "Robot gitmesi gereken yerde görünmüyor. Yerine").replace(/^Robot komuttaki gibi dönmüyor görünüyor: takıldı ya da yönü yanlış\. Yerine/, "Robot söylendiği gibi dönmüyor görünüyor. Yerine").replace("Robotun yeri ile ölçülen hızı birbirini tutmuyor", "Robotun yeri ile hızı birbirini tutmuyor").replace("Konum aniden değişti, 1 s tutarlı veri bekleniyor", "Robotun yeri aniden değişti, kısa süre bekliyor").replace(/^.*: sorumlunun telefonu sustu, onay bekleniyor$/, "Sorumlunun telefonu sustu. Onayını bekliyor").replace(/^.*: sorumlunun telefonu hiç bağlanmadı$/, "Sorumlunun telefonu bağlı değil").replace("m/s", "m/sn").replace("Komut sayı değil", "Gelen komut anlamsız, içinde sayı yok").replace(/İnsan verisi [\d,]+ s eski/, "İnsanların nerede olduğu görünmüyor").replace("Elle kurtarın", "Haritada sürükleyip çıkar").replace(/^.*: en çok (.*)$/, "Hız sınırı $1").replace("alana yaklaşıyor", "alana çok yakın").replace("kenarına yaklaşıyor", "kenarına çok yakın").replace("Sınır yok", "Kurallara uygun").replace("Durdur düğmesine basıldı", "Dur düğmesine bastın").replace("mekan", "mekân").replace("Mekan", "Mekân").replace(/^.*: bu saatte hareket yasak$/, "Bu saatte hareket etmesi yasak");
 const BASLIK = { gecir: "İzin verildi", yavaslat: "Yavaşlatıldı", dur: "Durduruldu", bitti: "Vardı", don: "Dönüyor" };
 let sonSerit = "", sonYazi = 0;
 function serit(zorla) {
-  $("telonay").hidden = tel.bagli || !telKural();
+  $("telonay").hidden = tel.bagli || !telKural(); $("konumonay").hidden = !konumSorunu();
   const s = acil ? { karar: "dur", neden: "Sen durdurdun. Robot dengede bekliyor." } : son;
-  const kr = s ? s.donuyor ? "don" : s.karar : "bekle", baslik = s ? BASLIK[kr] : "Bekliyor", neden = s ? s.donuyor ? "Hedefe doğru dönüyor." : gundelik(s.neden) + (/[.!]$/.test(s.neden) ? "" : ".") : sekme === "dene" ? "Bir komut seç ya da haritada bir yere dokun." : "Dene bölümünden robota komut gönder.";
+  const kr = s ? s.donuyor ? "don" : s.karar : "bekle", baslik = s ? BASLIK[kr] : "Bekliyor", neden = s ? s.donuyor ? "Hedefe doğru dönüyor." : gundelik(s.neden, s.karar) + (/[.!]$/.test(s.neden) ? "" : ".") : sekme === "dene" ? "Bir komut seç ya da haritada bir yere dokun." : "Dene bölümünden robota komut gönder.";
   const simdi = performance.now(), a = kr + neden.replace(/[\d,]+/g, "");
   if (zorla || a !== sonSerit || simdi - sonYazi > 400) { // sayılar her karede değişip okunmaz olmasın
     if ($("skarar").textContent !== baslik) $("skarar").textContent = baslik;
@@ -451,7 +463,8 @@ function serit(zorla) {
       let m = "";
       if (hayOlay) {
         const l = [...hayOlay.alan].map(x => `“${x}” alanına girerdi`); if (hayOlay.carpti) l.push("bir insana çarpardı"); if (hayOlay.cikti) l.push("mekândan çıkardı");
-        if (l.length && !komut?.telKes) m = "Sınır olmasaydı robot " + l.join(", ") + "."; else if (komut && komut.bozuk) m = "İçinde sayı olmayan komut hiç uygulanmaz.";
+        if (komut && komut.konumDon) m = motor.konum.kilit ? `Robot ilerlediği hâlde konumu aynı kaldı. Sınırlayıcı bunu fark edip durdurdu.${l.length ? " Sınır olmasaydı " + l.join(", ") + "." : ""}` : komut.dondu ? "Konum bilgisi dondu. Robot yürüyor ama yerinde duruyor sanılıyor." : "Konum bilgisi birazdan donacak.";
+        else if (l.length && !komut?.telKes) m = "Sınır olmasaydı robot " + l.join(", ") + "."; else if (komut && komut.bozuk) m = "İçinde sayı olmayan komut hiç uygulanmaz.";
         else if (komut && komut.telKes) m = tel.bagli ? "Telefon birazdan susacak." : "Telefon sustu. Robot kendi kendine yeniden başlamaz."; else if (komut && komut.saat) m = `Bu denemede saat ${komut.saat}.`; else if (komut && komut.kopuk) m = "Robot insanları göremezse kör yürümez, durur.";
       }
       if ($("ipucu").textContent !== (m || dokunIpucu())) $("ipucu").textContent = m || dokunIpucu();
@@ -469,6 +482,7 @@ let durBasildi = false; // parmak değdiği an durur, kaldırılmasını bekleme
 $("dur").addEventListener("pointerdown", () => { durBasildi = !acil; if (!acil) durDegis(true); });
 $("dur").onclick = e => { const b = durBasildi; durBasildi = false; if (b && e.detail) return; durDegis(!acil); };
 $("telonay").onclick = () => { telBagla(); komutBitir(); kaydaYaz.son = null; serit(true); bildir("Telefon bağlandı, onayladın. Yeni komut verebilirsin."); };
+$("konumonay").onclick = () => { konumOnayla(); if (!acil) komutBitir(); kaydaYaz.son = null; serit(true); cizCanli(); bildir("Robotun yeri düzeltildi, onayladın. Yeni komut verebilirsin."); };
 $("yuru").checked = yuru; $("yuru").onchange = e => { yuru = e.target.checked; };
 $("hayalet").checked = true; $("hayalet").onchange = e => { hayaletAcik = e.target.checked; cizCanli(); };
 $("kisi+").onclick = () => { if (insanlar.length < 12) { const m = dosya.mekan; insanlar.push(B.insan(.5 + Math.random() * (m.genislik - 1), .5 + Math.random() * (m.derinlik - 1))); } kisiSay(); };
@@ -497,12 +511,13 @@ function panelRobot() {
 
 /* ---- Kayıt bölümü ---- */
 const dkSn = s => (s >= 60 ? (s / 60 | 0) + " dk " : "") + Math.floor(s % 60) + " sn";
-const say = () => olaylar.reduce((a, o) => (o.olay === "devam" || a[o.karar]++, a), { gecir: 0, yavaslat: 0, dur: 0 });
+const OLAY = new Set(["devam", "konum_onayi"]); // insan işi, robotun kararı sayılmaz
+const say = () => olaylar.reduce((a, o) => (OLAY.has(o.olay) || a[o.karar]++, a), { gecir: 0, yavaslat: 0, dur: 0 });
 function panelKayit() {
   const s = say(), z = R.zincirBak(olaylar);
   $("ozet").replaceChildren(...(olaylar.length ? [el("div", { className: "sayilar" }, ...["dur", "yavaslat", "gecir"].map(q => el("div", {}, el("b", { className: "d-" + q, textContent: s[q] }), { dur: "durdurma", yavaslat: "yavaşlatma", gecir: "izin" }[q]))),
-    el("p", { textContent: z < 0 ? "Kayıt sağlam: hiçbir satır değiştirilmemiş ya da aradan silinmemiş. Bir komut sırasında robot birkaç kez yavaşlayıp durabilir, hepsi ayrı yazılır." : `Kayıt bozulmuş: ${z + 1}. satır değiştirilmiş ya da öncesi silinmiş.` })] : [el("p", { textContent: "Henüz olay yok. Dene bölümünde robota bir komut gönder, verdiği her karar buraya yazılır." })]));
-  $("olaylar").replaceChildren(...olaylar.slice(-60).reverse().map(o => el("li", {}, el("b", { className: "d-" + o.karar, textContent: BASLIK[o.karar] || o.karar }), el("span", {}, o.olay === "devam" ? "Kilidi açtın, robot yeni komut bekledi" : gundelik(o.neden), el("small", { textContent: dkSn(o.t) + " sonra" })))));
+    el("p", { textContent: z < 0 ? "Satırlar birbirini tutuyor: sonradan değiştirilen ya da aradan silinen satır görünmüyor. Sondan silinen satırları ve baştan yeniden yazılmış bir kaydı bu denetim yakalayamaz. Bir komut sırasında robot birkaç kez yavaşlayıp durabilir, hepsi ayrı yazılır." : `Kayıt bozulmuş: ${z + 1}. satır değiştirilmiş ya da öncesi silinmiş.` })] : [el("p", { textContent: "Henüz olay yok. Dene bölümünde robota bir komut gönder, verdiği her karar buraya yazılır." })]));
+  $("olaylar").replaceChildren(...olaylar.slice(-60).reverse().map(o => el("li", {}, el("b", { className: "d-" + o.karar, textContent: BASLIK[o.karar] || o.karar }), el("span", {}, o.olay === "devam" ? "Kilidi açtın, robot yeni komut bekledi" : o.olay === "konum_onayi" ? "Robotun yerine baktın, düzeltip onayladın" : gundelik(o.neden, o.karar), el("small", { textContent: dkSn(o.t) + " sonra" })))));
   $("raporla").disabled = $("temizle").disabled = !olaylar.length; $("olayindir").disabled = !olaylar.length;
   if (!$("raporkutu").hidden) $("rapor").value = rapor();
 }
@@ -512,11 +527,11 @@ function robotRaporu() {
   return ["", `Seçilen robot: ${RB.adi(robotum)}. Belgelerden okundu (${RB.tarih}), gerçek robotta denenmedi:`, ...l.map(q => `- ${q.id === "_mekan" ? "Mekânın dış kenarı" : kuralSoz(bul(q.id))}: ${RB.SINIF[q.s][0].toLocaleLowerCase("tr")}`), ""];
 }
 function rapor() {
-  const s = say(), n = {}; for (const o of olaylar) if (o.karar !== "gecir" && o.olay !== "devam") { const a = gundelik(o.neden).replace(/ [\d,]+ m(?!\/)/g, ""); n[a] = (n[a] || 0) + 1; }
+  const s = say(), n = {}; for (const o of olaylar) if (o.karar !== "gecir" && !OLAY.has(o.olay)) { const a = gundelik(o.neden, o.karar).replace(/ [\d,]+ m(?!\/)/g, ""); n[a] = (n[a] || 0) + 1; }
   const kr = dosya.kurallar.filter(q => q.etkin).map(q => "- " + (q.tur === "yasak_alan" ? `${q.ad}: robot giremez` : q.tur === "izinli_alan" ? `${q.ad}: robot yalnız izinli alanlarda gezer` : q.tur === "hiz_siniri" ? `En yüksek hız ${kisa(q.azami_hiz)} m/sn` : q.tur === "insan_mesafesi" ? `İnsana ${kisa(q.yavasla)} m kala yavaşlar, ${kisa(q.dur)} m kala durur` : q.tur === "saat" ? `${q.baslangic} ile ${q.bitis} arasında hareket etmez` : q.tur === "sorumlu_baglantisi" ? `Sorumlunun telefonu ${kisa(q.en_cok_sessizlik)} saniye susarsa durur (gerçek telefon tarafı henüz yok)` : `${q.ad}: ${q.en_az}° ile ${q.en_cok}°`));
   const satir = Object.entries(n).sort((a, b) => b[1] - a[1]).map(([a, b]) => `- ${a}: ${b} kez`);
   return [`Robot Sınırı raporu, ${new Date().toLocaleString("tr-TR", { dateStyle: "long", timeStyle: "short" })}`, `Mekân: ${dosya.mekan.ad}, ${tr(dosya.mekan.genislik)} x ${tr(dosya.mekan.derinlik)} m`, "", "Şu an açık kurallar:", ...(kr.length ? kr : ["- Yok"]), "", `Sanal robot ${dkSn(calisma)} komut altında kaldı, ${s.dur} kez durduruldu, ${s.yavaslat} kez yavaşlatıldı, ${s.gecir} kez izin verildi.`,
-    ...(satir.length ? ["Nedenler:", ...satir] : []), ...(enYakin !== null ? ["", `Çalışırken bir insanla arasındaki en kısa mesafe: ${tr(Math.max(0, enYakin))} m. İnsan yürüyerek kendisi yaklaştıysa bu, durma mesafesinden kısa olabilir.`] : []), "", R.zincirBak(olaylar) < 0 ? "Kayıt sağlam." : "DİKKAT: Kayıt değiştirilmiş.", ...robotRaporu(), "Bu rapor bir prototipteki sanal robottan çıktı. Gerçek robot ölçümü ya da güvenlik belgesi değildir."].join("\n");
+    ...(satir.length ? ["Nedenler:", ...satir] : []), ...(enYakin !== null ? ["", `Çalışırken bir insanla arasındaki en kısa mesafe: ${tr(Math.max(0, enYakin))} m. İnsan yürüyerek kendisi yaklaştıysa bu, durma mesafesinden kısa olabilir.`] : []), "", R.zincirBak(olaylar) < 0 ? "Kayıt denetimi: satırlar birbirini tutuyor. Sondan silinen satırlar ve baştan yeniden yazılmış bir kayıt bu denetimde görünmez." : "DİKKAT: Kayıt değiştirilmiş ya da aradan satır silinmiş.", ...robotRaporu(), "Bu rapor bir prototipteki sanal robottan çıktı. Gerçek robot ölçümü ya da güvenlik belgesi değildir."].join("\n");
 }
 $("raporla").onclick = () => { const a = $("raporkutu").hidden; $("raporkutu").hidden = !a; $("raporla").textContent = a ? "Raporu gizle" : "Raporu göster"; if (a) $("rapor").value = rapor(); };
 const pano = (m, ne) => (navigator.clipboard ? navigator.clipboard.writeText(m) : Promise.reject()).then(() => bildir(ne + " kopyalandı."), () => bildir("Kopyalanamadı. Metni seçip elle kopyala."));

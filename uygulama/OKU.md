@@ -16,4 +16,4 @@ Denemeler:
 - `python3 test/vaka_uret.py /tmp/v.json && node test/karsilastir.mjs /tmp/v.json` (çekirdekle karşılaştırma)
 - `node test/ekran.mjs` (tarayıcıda dokunarak; Chromium yolu KROM ile verilir)
 
-Bilinen sınırlar: gerçek telefonda ve ekran okuyucuyla denenmedi. Robotun yarıçapı, freni ve gecikmesi varsayım. Kayıt zinciri sondan silinen satırı tek başına yakalayamaz. Eklem (kol) kuralı dosyada saklanır ama haritada denenemez.
+Bilinen sınırlar: gerçek telefonda ve ekran okuyucuyla denenmedi. Robotun yarıçapı, freni ve gecikmesi varsayım. Kayıt zinciri sondan silinen satırı ve baştan yeniden yazılmış kaydı tek başına yakalayamaz. Eklem (kol) kuralı dosyada saklanır ama haritada denenemez.

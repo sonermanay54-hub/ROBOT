@@ -633,9 +633,10 @@ class Motor:
 
         if not sonuc:
             return 1.0, (), "Sınır yok"
-        sonuc.sort(key=lambda r: r[0])
+        en_az = min(r[0] for r in sonuc)
+        sonuc.sort(key=lambda r: round(r[0], 9))    # eşitlikte yukarıdaki inceleme sırası kalır
         kural = tuple(dict.fromkeys(r[1] for r in sonuc))
-        return sonuc[0][0], kural, sonuc[0][2]
+        return en_az, kural, sonuc[0][2]
 
     # ---- eklemler -----------------------------------------------------------
     def _eklem(self, simdi, d, k):

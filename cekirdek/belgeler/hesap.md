@@ -28,7 +28,7 @@ Bu bir taslaktır, bağımsız biri tarafından doğrulanmadı.
 - Konum yanlışsa ve konum bekçisi bunu göremiyorsa (aşağıda). `pay` yalnız 10 cm'lik hatayı karşılar.
 - İnsan robota gelirse. Söz yalnızca şudur: robot, insana **kendi hareketiyle** `dur` mesafesinden fazla yaklaşmaz.
   İnsan mesafenin içine kendisi girebilir ve robot o an hâlâ hareketli olabilir. Arkadan yetişen insan denemesinde robot,
-  mesafenin içinde 1,4 m/s'lik insanda 0,25 s, 1,6 m/s'likte 0,35 s daha (en çok 0,29 m/s ile, ondan uzaklaşarak) yürüdü;
+  mesafenin içinde 1,4 m/s'lik insanda 0,20 s, 1,6 m/s'likte 0,35 s daha (en çok 0,30 m/s ile, ondan uzaklaşarak) yürüdü;
   1,0 m/s ve altında durmuştu. İnsanın robota çarpmasını hiçbir ayar engellemez.
 - Kol veya bacak `erisim` değerinden uzağa giderse. `erisim` 0 ise uzuvlar sayılmaz.
 

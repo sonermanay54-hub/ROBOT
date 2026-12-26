@@ -154,3 +154,62 @@ def test_kayit_govdeyi_profilden_alir_ve_payi_duser(tmp_path):
     assert dogrula(tmp_path / "o.jsonl")["gecerli"]
     assert next(q["sensor"]["en_yakin"] for q in l if "sensor" in q) == pytest.approx(4 - 0.85 - 0.25 - 0.2, abs=0.01)
     assert "konum_onayi" in [q.get("olay") for q in l]
+
+
+@pytest.mark.parametrize("kes", ["acil", "komut gelmiyor"])
+@pytest.mark.parametrize("sure", [0.2, 0.45, 0.6, 1.0, 1.5, 3.0, 10.0])
+@pytest.mark.parametrize("vx,wz", [(0.8, 0.0), (0.5, 0.8), (0.0, 0.9)])
+def test_durup_devam_edince_kilitlenmez(kes, sure, vx, wz):
+    """Durdur düğmesi ya da susan kumanda sırasında motora ölçüm gitmez; dönüşte sağlam robot kilitlenmesin."""
+    class Bag(RobotBaglantisi):
+        zaman_asimi, h = 0.5, (0.0, 0.0, 0.0)
+        durum_oku = lambda self, t: s.durum()
+
+        def uygula(self, x, y, w, e):
+            self.h = (x, y, w)
+
+        def dur(self):
+            self.h = (0.0, 0.0, 0.0)
+    m, b = motor(w=30, d=30), Bag()
+    s = Sanal(m, 15, 15)
+    gt, sira = Gecit(m, b, saat=lambda: s.t), 0
+
+    def tur(ver):
+        nonlocal sira
+        sira += 1
+        if ver:
+            gt.komut_ver(vx=vx, wz=wz, sira=sira)
+        k = gt.adim()
+        s.kuyruk.append((s.t + s.gecikme, b.h))
+        for _ in range(5):
+            s._fizik()
+        return k
+    for _ in range(3):
+        for _ in range(40):
+            assert "onayla" not in tur(True).neden
+        if kes == "acil":
+            gt.durdur()
+        for _ in range(round(sure / 0.05)):
+            tur(False)
+        if kes == "acil":
+            gt.devam()
+    assert tur(True).karar == "gecir"
+
+
+def test_olcum_blogunun_ortasinda_donma():
+    """Donmadan önceki ilerleme, donduktan sonra biriken kör yolu silmemeli (0.4.0 duvarı 2 cm geçmişti)."""
+    r = random.Random(5)
+    for _ in range(60):
+        an, vx, x0, x = r.uniform(0.5, 2.5), r.uniform(0.6, 1.0), r.uniform(6, 7.5), None
+        s = Sanal(motor(), x0, 4.0)
+        for _ in range(130):
+            if x is None and s.t >= an:
+                x = s.x
+            s.adim(vx, durum=s.durum() if x is None else s.durum(x=x, vx=0.0, vy=0.0))
+        assert s.x <= 10 - 0.4 - 0.05
+
+
+def test_esit_kurallarda_sira_sabit():
+    s = Sanal(motor(hiz(0.4, "b"), insan(), hiz(0.4, "a")), 2, 4)
+    s.insanlar = (Insan(9, 4, 0.0),)
+    assert s.adim(0.8).kural == ("b", "a")          # dosyadaki sıra

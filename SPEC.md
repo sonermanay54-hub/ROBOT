@@ -1,5 +1,8 @@
-# Robot Sınırı: ortak sözleşme (v0.4)
+# Robot Sınırı: ortak sözleşme (v0.4.1)
 
+v0.4.1 (26 Aralık), yalnız konum bekçisi ve sıralama: (1) f ve fw'nin silinmesi blok sonunda değil, ilerleme görüldüğü anda;
+(2) iki ölçüm arası 0.5 s'yi geçerse P/Q penceresi baştan; (3) eşit kurallarda sabit sıra;
+(4) karar arası uzadığında örnek robotun "dur"u aradan sonraki İLK ölçümde de sayılır. Hepsi aşağıda tanımlı.
 v0.4 (26 Aralık). Kural dosyası ve kayıt biçimi DEĞİŞMEDİ ("surum" hâlâ "0.1"), kararlar değişti:
 konum bekçisi (donmuş veya yanlış yönlü konum yakalanır, kilit + insan onayı); kör yol sınır payına eklenir;
 0.05 altındaki hız "dur" sayılır; insan nedeninde hep EN YAKIN kişi yazılır; kayda "konum_onayi" olayı.
@@ -74,7 +77,9 @@ bu sürede yeni karar çıkmazsa durdurur), pay 0.10 m, en_kucuk_hiz 0.05 m/s, k
 govde = max(yaricap, erisim). G1 simülasyon modelinde ölçülen erişim: kol 0.68, bel dönünce kol 0.78, bacak 0.85 m.
 
 Çıkan komut her zaman istenen x s, 0 <= s <= 1 (yön ve viraj aynı kalır). Her kural kendi en
-büyük s değerini verir, en küçüğü uygulanır. s x hız < en_kucuk_hiz (ve s x |wz| < 0.05 rad/s) ise "dur".
+büyük s değerini verir, en küçüğü uygulanır. s < 1 veren kurallar s'ye göre (9 haneye yuvarlanmış) sıralanır; ilk sıradakinin
+nedeni yazılır. Eşitlikte sıra: insan_mesafesi (kişi, sonra kural), robotun üst hızı, üst dönüşü, hiz_siniri, yasak_alan, mekan,
+izinli_alan; aynı türde dosyadaki sıra. s x hız < en_kucuk_hiz (ve s x |wz| < 0.05 rad/s) ise "dur".
 
 Durma zarfı E(s): T = gecikme + en_uzun_dongu + konum verisinin yaşı.
 Kaynak hızlar K = {ölçülen hız (0.03 altı 0 sayılır), s x istenen, ve d.t anında ya da sonra etkili olabilecek
@@ -106,14 +111,18 @@ Dönüş aralığının iki ucu konum bekçisinin dönüş farkı (|fw|) kadar g
 
 Konum bekçisi (her YENİ konum ölçümünde, t0 -> t1, dt = t1 - t0; yön = iki yönün ortası):
 - Örnek robot verilen kararları (dur dahil) gecikme kadar sonra uygular: hız vektörü r hedefe, |hedef| > |r| ise hizlanma,
-  değilse fren ile; dönüşü donus_freni ile yaklaşır. İki karar arası en_uzun_dongu'yu geçtiyse o anda "dur" almış sayılır.
+  değilse fren ile; dönüşü donus_freni ile yaklaşır. İki karar arası en_uzun_dongu'yu geçtiyse o anda "dur" almış sayılır
+  (aradan sonraki ilk ölçümde de: son karar + en_uzun_dongu anında bir "dur" varmış gibi).
   Adım: n = max(1, ceil(min(dt, 2) / 0.025)) eşit parça, komut parçanın ortasında okunur, önce r güncellenir sonra yol eklenir.
 - f += (örnek robotun yolu, yön ile döndürülmüş) - (bildirilen yer değişimi). fw += örnek dönüş - bildirilen dönüş.
-- Son bloktan beri 0.5 s geçtiyse: B = blok başından beri net yer değişimi. |B| > 0.05 ise f'nin B boyunca bileşeni
-  1.0 x (|B|-0.05), B'ye dik bileşeni 0.15 x (|B|-0.05) kadar sıfıra yaklaşır; |fw| ise (blok dönüşü - 0.05) kadar. Yeni blok başlar.
+- Silme (her ölçümde): B = blok başından beri net yer değişimi, W = blok başından beri |net dönüş|. Blokta sayılan ilerleme m ve mw
+  0'dan başlar. e = max(0, |B| - 0.05 - m); m += e; f'nin B boyunca bileşeni 1.0 x e, B'ye dik bileşeni 0.15 x e kadar sıfıra
+  yaklaşır. ew = max(0, W - 0.05 - mw); mw += ew; |fw| 1.0 x ew kadar azalır. SONRA: blok başından beri 0.5 s geçtiyse bu ölçüm
+  yeni bloğun başıdır, m = mw = 0. (Blok ilk ölçüm çiftinde, eski ölçümden başlar.)
 - |fw| her ölçümde 0.05 x dt azalır. |f| > kor_yol veya |fw| > 1.0 rad: kilit.
 - 1.5 s'lik pencerede P = bildirilen yer değişimi, Q = ölçülen gövde hızının (iki ucun ortalaması, yön ile döndürülmüş) toplamı.
-  |P - Q| > 0.15 + 0.3 x max(|P|, |Q|): kilit.
+  |P - Q| > 0.15 + 0.3 x max(|P|, |Q|): kilit. dt > 0.5 s ise bu ölçümde P/Q bakılmaz, pencere bu ölçümden baştan başlar
+  (robot durdurulmuşken ölçüm gelmez, aradaki hız bilinmez); f ve fw denetimi arada da sürer.
 - Kilitliyken dur. Yalnız insan onayı açar (robotun yerine bakan kişi) ve bekçi sıfırdan başlar. Konum sıçrarsa f, fw ve pencere sıfırlanır.
 - Göremediği: baştan beri sabit kaymış konum, 15 dereceden küçük yön hatası, tutarlı biçimde uydurulmuş veri.
 "dur" iki türlüdür: tam_dur (eklemler de son hedefinde kalır) ve yalnız taban (hız kuralları durdurdu, kol oynayabilir).

@@ -36,6 +36,9 @@ VAKALAR = {
     "yon 60 derece yanlis": ([], dict(x=5, bozuk=lambda i, d: dict(yon=d.yon + math.pi / 3)), lambda i: (0.6, 0, 0)),
     "agir kalkan robot": ([yasak(KARE)], dict(x=1, hizlanma=0.8), lambda i: (0.7, 0, 0.1)),
     "yavas komut dur sayilir": ([], dict(x=5), lambda i: (0.04, 0, 0) if i % 2 else (0.06, 0, 0)),
+    "blok ortasinda donma": ([], dict(x=7.1, bozuk=lambda i, d: dict(x=8.4, vx=0.0) if i > 36 else {}), lambda i: (0.9, 0, 0)),
+    "3 s ara verip devam": ([], dict(x=2, ara=(30, 3.0)), lambda i: (0.8, 0, 0)),
+    "esit sinirlar": ([hiz(0.4, "h1"), insan(), hiz(0.4, "h2")], dict(x=2, insanlar=((9, 4, 0.0),)), lambda i: (0.8, 0, 0)),
     "genis erisim": ([yasak(KARE)], dict(x=2, erisim=0.85), lambda i: (1.0, 0, 0)),
 }
 
@@ -51,6 +54,10 @@ def uret(kurallar, b, komut, adim=60):
     s.saat0, kol, adimlar = b.get("saat", GUNDUZ), b.get("kol"), []
     ins = [list(i) for i in b.get("insanlar", ())]
     for i in range(adim):
+        if b.get("ara") and i == b["ara"][0]:       # karar istenmiyor; bekçi robotu durdurmuş
+            s.kuyruk.append((s.t + s.gecikme, (0.0, 0.0, 0.0)))
+            for _ in range(round(b["ara"][1] / s.dt)):
+                s._fizik()
         # Girdiler yuvarlanır ki dosyadan okuyan motor tam aynı sayıyı görsün.
         s.insanlar = tuple(Insan(j(x), j(y), h) for x, y, h in ins) if ins else None
         d = s.durum(**({"eklemler": {OMUZ: j(kol)}, "eklem_t": s.t} if kol is not None else {}))
