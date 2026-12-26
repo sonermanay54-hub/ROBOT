@@ -43,14 +43,15 @@ Bağlantının `dur()` işlevi, `uygula()` takılıyken de başka bir iplikten �
 ## Konum yanlışsa ne olur?
 | Konumdaki hata | Tek kaynakla | Bağımsız ikinci kaynakla |
 |---|---|---|
-| Tamamen donuyor, tek ekseni donuyor, 3 cm'ye kadar titreyerek donuyor | yakalanır | yakalanır |
+| Tamamen donuyor, 3 cm'ye kadar titreyerek donuyor | yakalanır | yakalanır |
+| Yalnız tek ekseni ya da yalnız yönü donuyor | **çoğu zaman yakalanır, her zaman değil** (4000'de 16 ve 7 aşma, en çok 25 cm) | yakalanır (tek eksende 4000'de 1 aşma, 1 cm) |
 | Yön 30 dereceden çok yanlış | **güvenilmez**: çoğu yakalanır ama sınıra yakınsa geç kalır | yakalanır |
 | 0,5 s ya da daha geç geliyor, yer değişimini eksik gösteriyor, yavaşça başka yöne kayıyor | **güvenilmez**, bazen geçer | yakalanır |
 | Baştan 30 cm'den çok kaymış (harita yanlış oturmuş) | **görülmez** | yakalanır |
 | Baştan 30 cm'den az kaymış, yönü birkaç derece yanlış | **görülmez** | kısmen: iki yer birden korunur ama ikinci kaynak zamanla birinciye uydurulur |
 | İki kaynak **aynı** hatayı yapıyor (ikincisi başlangıç yerini birinciden almış, ikisi aynı kameraya bakıyor) | görülmez | **görülmez** |
 
-"Yakalanır", benzetimdeki denemelerde sınır hiç aşılmadı demektir; sayılar ve koşullar [SONUCLAR.md](SONUCLAR.md) içinde.
+"Yakalanır", yanında sayı yoksa benzetimdeki denemelerde sınır hiç aşılmadı demektir; sayılar ve koşullar [SONUCLAR.md](SONUCLAR.md) içinde.
 
 İkinci kaynak isteğe bağlıdır: `Durum(..., ikinci=IkinciKonum(t, x, y, yon))`. Örneğin kameranın yanında tekerlek ya da bacak odometrisi.
 Yalnız değişimleri kullanılır, metrede 3 cm kayması olağan sayılır. **İlk yeri birinci kaynaktan alınmamalı**, elle ya da ayrı ölçülmeli; yoksa baştan

@@ -6,7 +6,7 @@ sys.dont_write_bytecode = True
 CEK = Path(__file__).resolve().parents[2] / "cekirdek"
 sys.path[:0] = [str(CEK), str(CEK / "testler")]
 from ortak import *  # noqa: F401,F403,E402
-from robot_siniri.motor import Durum, Insan, Karar, Komut, Motor, RobotProfili  # noqa: E402
+from robot_siniri.motor import Durum, IkinciKonum, Insan, Karar, Komut, Motor, RobotProfili  # noqa: E402
 from robot_siniri.kurallar import kurallari_coz, KuralHatasi  # noqa: E402
 from robot_siniri.kayit import Kayit  # noqa: E402
 import tempfile
@@ -35,6 +35,7 @@ def dj(d, saat):
     if d is None: return None
     o = {k: getattr(d, k) for k in ("t","x","y","yon","vx","vy","wz","insan_t","eklemler","eklem_t","insan_neden")}
     o["insanlar"] = None if d.insanlar is None else [{"x": i.x, "y": i.y, "hiz": i.hiz, "pay": i.pay} for i in d.insanlar]
+    o["ikinci"] = None if d.ikinci is None else {k: getattr(d.ikinci, k) for k in ("t", "x", "y", "yon")}
     o["saat"] = None if d.saat is None else (d.saat - GUN0).total_seconds()
     return o
 kj = lambda k: {"vx": k.vx, "vy": k.vy, "wz": k.wz, "t": k.t, "sira": k.sira, "eklemler": k.eklemler}
@@ -54,7 +55,7 @@ for n in range(3000):   # her biri yeni motorla 1-4 adım, bozuk veriler dahil
         k = lambda: r(-1.6, 1.6) if R.random() < .8 else 0.0
         hz = lambda a: None if R.random() < .02 else k() * a
         d = Durum(t - R.choice([0,0,0,.1,.3,.6,-.1]), x + s*.01, y + (.6 if R.random() < .03 else 0), r(-4, 4) if s == 0 or R.random() < .1 else yon, hz(.6), hz(.6), hz(1), None if R.random() < .1 else tuple(Insan(r(0,10), r(0,8), R.choice([None,0,.6,1.5]), R.choice([0.0, 0.0, .2, -1.0 if R.random() < .1 else .1])) for _ in range(R.randint(0,3))),
-                  R.choice([t,t,t,t-.2,t-.7,None,t+.2]), None if R.random() < .05 else GUNDUZ + timedelta(seconds=R.choice([0,0,0,-1,3,-60,7200]) + t % 1), {OMUZ: r(-90, 120)} if R.random() < .5 else None, t, R.choice([None, None, "Kamera koptu"]))
+                  R.choice([t,t,t,t-.2,t-.7,None,t+.2]), None if R.random() < .05 else GUNDUZ + timedelta(seconds=R.choice([0,0,0,-1,3,-60,7200]) + t % 1), {OMUZ: r(-90, 120)} if R.random() < .5 else None, t, None, R.choice([None, None, "Kamera koptu"]))
         yon = d.yon
         ko = Komut(k(), k(), k(), t - R.choice([0,0,0,.1,.4]), s + 1 if R.random() < .95 else R.choice([None, 0]), {OMUZ: r(-120, 120)} if R.random() < .3 else {})
         ad.append([t, dj(d, 0), kj(ko), cj(m.karar_ver(t, d, ko))]); t += R.choice([.05, .05, .05, 1.2])
@@ -73,11 +74,12 @@ for n in range(60):     # kapalı döngü, durum motorda birikir; telefon ara ar
         d = s.durum(); ko = Komut(*v, t=t, sira=i + 1); c = s.adim(0, durum=d, komut=ko); ad.append([t, dj(d, 0), kj(ko), cj(c)])
     diziler.append({"dosya": json.loads(f), "profil": p, "adimlar": ad})
 
-for n in range(160):    # konum bekçisi: donmuş, yönü yanlış, kaymış veya sıçrayan konum; ağır robot; geciken karar; insan onayı
+for n in range(330):    # konum bekçisi: donmuş, yönü yanlış, kaymış veya sıçrayan konum; ağır robot; geciken karar; insan onayı
     ks = [hiz(r(.4, 1.0), "h")] + ([yasak(cokgen(), "y")] if n % 3 else []) + ([insan(2, .8, "n")] if n % 4 == 1 else [])
-    p = {"erisim": R.choice([0.0, .68]), "hizlanma": R.choice([2.0, 1.0, .5]), "kor_yol": R.choice([.6, .4]), "en_kucuk_hiz": R.choice([.05, .1])}
+    p = {"erisim": R.choice([0.0, .68]), "hizlanma": R.choice([2.0, 1.0, .5]), "kor_yol": R.choice([.6, .4]), "en_kucuk_hiz": R.choice([.05, .1]), "ikinci_gerekli": n % 40 == 7, "ikinci_fark": R.choice([.3, .15]), "ikinci_kayma": R.choice([.03, .03, 0.0, .1])}
+    iki, od, ole, odt, kay = n % 2 == 1, None, R.uniform(.95, 1.05), R.randint(1, 3), R.choice([0, 0, 0, 1, 2])
     m = Motor.metinden(f := dosya(*ks), replace(PROFIL, **p)); s = Sanal(m, r(2, 8), r(2, 6), r(-3, 3), hizlanma=R.choice([2.0, .6]), gecikme=R.choice([.15, .15, .4])); s.insanlar = (Insan(r(0,10), r(0,8), .3, R.choice([0.0, .2])),)
-    ad, v, tur, bas, don = [], (0, 0, 0), n % 10, R.randint(20, 90), None
+    ad, v, tur, bas, don = [], (0, 0, 0), n % 11, R.randint(20, 90), None
     for i in range(200):
         if i % 40 == 0: v = (r(-1, 1.4), r(-.5, .5), r(-1, 1) if R.random() < .6 else 0.0)
         if R.random() < .02: [s._fizik() for _ in range(R.randint(1, 30))]
@@ -86,6 +88,16 @@ for n in range(160):    # konum bekçisi: donmuş, yönü yanlış, kaymış vey
                 m.durduruldu(s.t); ad.append(["durduruldu", s.t]); s.kuyruk.append((s.t + s.gecikme, (0, 0, 0)))
                 for _ in range(5): s._fizik()
         d = s.durum()
+        if iki:                     # ikinci kaynak: kayan odometri; ara sıra seyrek, eski, bozuk ya da kopuk
+            if od is None: od, once = [s.x + r(-.1, .1), s.y + r(-.1, .1), s.yon + r(-.1, .1)], (s.x, s.y, s.yon); odo = IkinciKonum(s.t, *od)
+            c_, s_ = math.cos(od[2] - once[2]), math.sin(od[2] - once[2]); ux, uy = (s.x - once[0]) * ole, (s.y - once[1]) * ole
+            od = [od[0] + c_ * ux - s_ * uy, od[1] + s_ * ux + c_ * uy, od[2] + (s.yon - once[2]) * ole]; once = (s.x, s.y, s.yon)
+            if i % odt == 0: odo = IkinciKonum(s.t - R.choice([0, 0, .03, .1]), *od)
+            q = odo
+            if kay == 1 and i > bas: q = replace(odo, x=odo.x + .01 * (i - bas))
+            if kay == 2 and i > bas: q = replace(odo, yon=odo.yon + .5)
+            if R.random() < .004: q = R.choice([None, replace(odo, x=None), replace(odo, t=s.t - .7), replace(odo, t=s.t + .2)])
+            d = replace(d, ikinci=q)
         if i >= bas:
             don = don or d
             if tur == 1: d = replace(d, x=don.x, y=don.y, yon=don.yon, vx=0.0, vy=0.0, wz=0.0)
@@ -96,6 +108,7 @@ for n in range(160):    # konum bekçisi: donmuş, yönü yanlış, kaymış vey
             if tur == 7: d = replace(d, yon=don.yon, wz=0.0)
             if tur == 8 and (i - bas) // 12 % 2 == 0: d = replace(d, x=don.x, y=don.y, yon=don.yon)
             if tur == 9: d = replace(d, x=don.x, y=don.y)
+            if tur == 10: d = replace(d, x=don.x + R.gauss(0, .03), y=don.y + R.gauss(0, .03), vx=0.0, vy=0.0, wz=0.0)
             if tur == 5 and i > bas + 5: d = replace(d, x=d.x + 1.5)
         if R.random() < .05: d = replace(d, t=d.t - .05)
         if R.random() < .03: m.konumu_onayla(); ad.append(["konum", s.t])

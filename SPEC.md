@@ -1,5 +1,7 @@
-# Robot Sınırı: ortak sözleşme (v0.6)
+# Robot Sınırı: ortak sözleşme (v0.6.1)
 
+v0.6.1 (26 Aralık): kararlar DEĞİŞMEDİ, ortak vakalar aynı. O ortalaması her Python sürümünde aynı çıksın diye telafili (fsum) toplanır. Tek eksenin
+ya da yalnız yönün donması tek kaynakla çoğu zaman yakalanır, her zaman değil: 4000'de 16 ve 7 aşma, en çok 25 cm.
 v0.6 (26 Aralık), yarım konum hataları ve ikinci konum kaynağı. Kural dosyası aynı, kayda iki isteğe bağlı alan eklendi. Başka dildeki
 motorun alacakları: (1) aday artık bildirilen yer + f; f'nin silinme kuralı değişti (çapa 0.10 m, son 0.25 s'nin ortalaması, blok yok);
 (2) aday yönü ilerlemeyle bildirilen yöne yaklaşır, f aday yönüyle toplanır; (3) isteğe bağlı durum.ikinci {t, x, y, yon} ve ikinci
@@ -153,6 +155,7 @@ Konum bekçisi (her YENİ konum ölçümünde, t0 -> t1, dt = t1 - t0; yön = ik
   |P - Q| > 0.15 + 0.3 x max(|P|, |Q|): kilit. dt > 0.5 s ise bu ölçümde P/Q bakılmaz, pencere bu ölçümden baştan başlar
   (robot durdurulmuşken ölçüm gelmez, aradaki hız bilinmez); f ve fw denetimi arada da sürer.
 - Kilitliyken dur. Yalnız insan onayı açar (robotun yerine bakan kişi) ve bekçi sıfırdan başlar. Konum sıçrarsa f, fw ve pencere sıfırlanır.
+- Bazen kaçırdığı (tek kaynakla): yalnız bir eksenin ya da yalnız yönün donması.
 - Göremediği (tek kaynakla): baştan beri sabit kaymış konum, geç gelen konum, 15 dereceden küçük yön hatası, tutarlı biçimde uydurulmuş veri.
 
 İkinci konum kaynağı (isteğe bağlı, durum.ikinci = {t, x, y, yon}, mekan ekseni, birinciden BAĞIMSIZ). Birinci konumun bütün denetimlerinden

@@ -37,7 +37,8 @@ Konumun zaman damgası taze olsa da kendisi donmuş veya dönmüş olabilir (kes
 
 **Donma adayı.** Motor hiçbir an konumun donmadığından emin olamaz. O yüzden iki olasılığı birden korur: robot göründüğü yerde,
 ya da örnek robotun, bildirilen yerin görülen ilerlemesiyle açıklanamayan yolu kadar ileride (aday). İlerleme yalnız kendi
-doğrultusunda sayılır: x donmuş, y ilerliyorsa x'teki belirsizlik silinmez. Son 0,25 s'nin ortalaması 10 cm yer değiştirmeden ilerleme sayılmaz (titreme). Komut ancak ikisine göre de sınırın dışında kalıyorsa geçer.
+doğrultusunda sayılır: x donmuş, y ilerliyorsa x'teki belirsizliğin çoğu kalır
+(tek eksen donması yine de seyrek olarak geçiyor, sayılar SONUCLAR.md'de). Son 0,25 s'nin ortalaması 10 cm yer değiştirmeden ilerleme sayılmaz (titreme). Komut ancak ikisine göre de sınırın dışında kalıyorsa geçer.
 Eşik her kenar için ayrıdır: bir duvarın dibindeki robot o duvara daha fazla yaklaşamaz ama uzaklaşabilir, öbür duvarlar tam payla korunur.
 Sağlam robot ilerledikçe aday onunla aynı yere gelir, yani ek bir bedeli yoktur. Görülmeden gidilen yolun uzunluğu 1,20 m'yi geçerse
 (ileri geri giderken bile) robot kilitlenir; örnek robot gerçeğin aynısı olmadığından her görülmeyen metre için paya 10 cm eklenir.

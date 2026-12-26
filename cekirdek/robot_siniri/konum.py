@@ -5,12 +5,13 @@ ona güvenirse robotu yasak alana veya insanın üstüne sürebilir. Bir varsay�
 
   1. Kör yol: izin verdiğimiz komutlara uyan örnek bir robotun olacağı yer ile bildirilen yer
      arasındaki fark (metre). Sınır payına eklenir; `kor_yol` değerini aşarsa kilit. Bildirilen yer
-     gerçekten ilerledikçe (titreme sayılmaz) fark YALNIZ o doğrultuda silinir: tek eksen donmuş olabilir.
+     gerçekten ilerledikçe (titreme sayılmaz) fark o doğrultuda silinir, yana doğru pek az: tek eksen donmuş olabilir.
   0. Donma adayı: bildirilen yer + bu fark, yani konum donmuşsa robotun olduğu yer. Motor her sınırı HEM
      bildirilen yere HEM adaya göre korur; robot bir duvarın dibinde donsa da öbür duvara yürüyemez.
      Görülmeden gidilen yolun uzunluğu da bütçeyle sınırlı.
   2. Ölçülen hız ile konum değişimi, yön dahil, birbirini tutuyor mu? Tutmazsa kilit.
 
+Tek eksen ya da yalnız yön donunca çoğu zaman yakalar, her zaman değil (SONUCLAR.md).
 Göremediği: sabit kaymış konum (harita 30 cm yana kaymış gibi), geç gelen konum, küçük yön hatası ve
 robotu komutun ima ettiği gibi gösteren, tutarlı biçimde yanlış veri. Bunların çoğu için bağımsız bir ikinci kaynak gerekir (IkinciKaynak).
 """
@@ -143,9 +144,9 @@ class KonumBekcisi:
         self._aday_yon += rw
         self.gorulmeyen += math.hypot(gx, gy)
         # İlerleme, son yerlerin ORTALAMASI çapadan uzaklaşınca görülmüş sayılır (titreme ilerleme
-        # değildir) ve farkı yalnız o doğrultuda siler: öbür eksen hâlâ donmuş olabilir.
-        ox = sum(q[1] for q in self._yakin) / len(self._yakin)
-        oy = sum(q[2] for q in self._yakin) / len(self._yakin)
+        # değildir; fsum: her Python sürümünde aynı sonuç) ve farkı yalnız o doğrultuda siler: öbür eksen hâlâ donmuş olabilir.
+        ox = math.fsum(q[1] for q in self._yakin) / len(self._yakin)
+        oy = math.fsum(q[2] for q in self._yakin) / len(self._yakin)
         bx, by = ox - self._capa[0], oy - self._capa[1]
         net = math.hypot(bx, by)
         if net > CAPA:

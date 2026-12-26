@@ -1,4 +1,4 @@
-# Deneme sonuçları (çekirdek 0.6.0, 26 Aralık 2026)
+# Deneme sonuçları (çekirdek 0.6.1, 26 Aralık 2026)
 
 Hepsi bilgisayarda, benzetimle. Gerçek robot yok.
 
@@ -6,7 +6,8 @@ Hepsi bilgisayarda, benzetimle. Gerçek robot yok.
 0.3.0 yalnız konum doğruyken denenmişti. 0.4.0 dosdoğru sürüşte donunca duvarı 8000'de 10 kez (en çok 4,3 cm) geçti. 0.4.1 bir duvarın
 dibinde donunca öbür duvarı geçebiliyordu: aşağıdaki sınır dibi denemesinde 4000'de 98 kez, en çok 53 cm. 0.5.0'da koruma baştan
 tasarlandı ([belgeler/hesap.md](belgeler/hesap.md)). 0.5.0 de yalnız tam donmaya dayanıyordu: tek ekseni donan konumda 600'de 3, 3 cm titreyerek
-donanda 400'de 20 kez sınır aşıldı. Bu geçmiş yüzünden "0" sonuçlarını yazılı koşullarıyla okuyun.
+donanda 400'de 20 kez sınır aşıldı. 0.6.0'da "tek eksen
+donması yakalanıyor" yazmıştık; başka sahnelerde denenince seyrek de olsa geçtiği görüldü (aşağıda). Bu geçmiş yüzünden "0" sonuçlarını yazılı koşullarıyla okuyun.
 
 `inceleme/fuzz.py` rastgele odalar, tuhaf biçimli alanlar, insanlar ve kötü niyetli bir sürücü üretir. Hareket ve uzaklık hesabı
 motorunkinden ayrı yazılmıştır (uzaklık: shapely). "Aşma" = robotun gövdesi sınırı geçti.
@@ -47,7 +48,7 @@ Aynı 1000 bölüm iki kez sürüldü: yalnız bozuk konumla, ve yanında bağı
 
 | Konumdaki hata | Tek kaynak, aşma | İki kaynak, aşma |
 |---|---|---|
-| tek ekseni donuyor | 0 | 0 |
+| tek ekseni donuyor | 0, **ama başka sahnelerde geçiyor**, aşağıya bak | 0, başka sahnede 4000'de 1 |
 | donuyor ve 3 cm titriyor | 0 | 0 |
 | 0,5 s geç geliyor | **23**, en çok 4 cm | 0 |
 | 1 s geç geliyor | **49**, en çok 37 cm | 0 |
@@ -60,8 +61,22 @@ Aynı 1000 bölüm iki kez sürüldü: yalnız bozuk konumla, ve yanında bağı
 | **iki kaynak da** baştan aynı 30 ile 60 cm kaymış | | **326**, en çok 47 cm |
 | hata yok | 0 | 0 |
 
-- **Tek kaynakla yakalanan:** tam donma, tek eksen donması, küçük titremeli donma. 5 cm titreyen donmada ayrı bir denemede 400'de 2 aşma (2 cm) kaldı.
-- **İkinci kaynak isteyen:** geç gelen, eksik gösteren, akan, kaymış konum ve yanlış yön.
+**Tek eksen ya da yalnız yön donunca: çoğu zaman yakalanır, her zaman değil.** Yukarıdaki bölümlerin bir kısmında olmayan üç sahne ayrıca denendi: boş oda,
+ortada yasak alan, L biçimli izinli alan; sürücü yarısında bir hedefe gidiyor.
+
+| Donan | Tek kaynak, aşma | İki kaynak, aşma |
+|---|---|---|
+| konumun yalnız x'i ya da y'si | 4000'de **16**, en çok 25 cm | 4000'de **1**, 1 cm |
+| yalnız yön, dönüş hızı da 0 görünüyor | 4000'de **7**, en çok 20 cm | 2000'de 0 |
+| konumun tamamı, 3 cm titreyerek | 2000'de 0 | 1000'de 0 |
+| konumun tamamı | 2000'de 0 | |
+
+Başka tohumlarla yapılan ayrı ölçümler de aynı yönde: tek eksende 2050'de 9 (en çok 9 cm) ve 2100'de 8 (en çok 11 cm), yönde 960'ta 3 (en çok 7 cm).
+Neden: donmayan eksendeki ilerleme gerçek görünür ve robotun nereye gittiğini tam söylemez; kalan belirsizlik bazen eksik hesaplanır.
+
+- **Tek kaynakla denemelerde hep yakalanan:** tam donma ve 3 cm'ye kadar titreyen donma.
+- **Çoğu zaman yakalanan, bazen geçen:** tek eksen donması, yalnız yön donması. 5 cm titreyen donmada ayrı bir denemede 400'de 2 aşma (2 cm) kaldı.
+- **İkinci kaynak isteyen:** geç gelen, eksik gösteren, akan, kaymış konum, yanlış yön ve yukarıdaki iki yarım donma.
 - **Hiçbirinin yakalamadığı:** iki kaynağın paylaştığı hata, örneğin odometrinin başlangıç yerini bozuk konumdan alması. 30 cm'nin altındaki kayma da tam kapanmıyor.
 - İkinci kaynak yalnız benzetimde denendi. Hazır robot bağlantılarının hiçbiri onu henüz doldurmuyor; odometrisi daha çok kayan ya da
   ayağı kayan robotta sonuç değişir.
@@ -104,7 +119,8 @@ burada bu sürümle koşulmadı; bkz. `butun/SONUC.md`, hangi sürümle yapıld�
 
 Yineleme: `python inceleme/fuzz.py --kip taze --bolum 600 --tohum 1000`. Köşe kipleri `--bolum 3000 --tohum 1`, sıradan sürüş
 `--kip olagan --bolum 200 --tohum 5000`, sınır dibi `--kip yer_donma --bolum 20000 --tohum 100001`,
-yarım hatalar `--kip tek_eksen` ya da `iki_eksen` (hepsi dosyanın başında yazılı) `--bolum 1000 --tohum 5000`. 0 aşma "hiç aşmaz" demek değildir: gerçek oran sıfır olmayabilir.
+yarım hatalar `--kip tek_eksen` ya da `iki_eksen` (hepsi dosyanın başında yazılı) `--bolum 1000 --tohum 5000`,
+üç sahneli yarım donma `python uygulama/test/cekirdek_bulgu/kismi_donma.py eksen 0 11 1000 alan` (tohum 11 ile 14), iki kaynaklısı `inceleme/kismi_donma_iki.py`. 0 aşma "hiç aşmaz" demek değildir: gerçek oran sıfır olmayabilir.
 
 ## Video sahneleri (3B, Unitree G1 modeli)
 Uzaklık, robotun kol ve bacak dahil parça köşelerinden ölçülür.
@@ -119,7 +135,7 @@ Uzaklık, robotun kol ve bacak dahil parça köşelerinden ölçülür.
 Dört sahne de önceden yazılmış, kolay sahnelerdir; asıl zorlama yukarıdaki tablolardır.
 
 ## Testler
-Çekirdek 476 test geçiyor, 5'i gerçek ROS 2 veya Unitree paketi kurulu olmadığı için atlanıyor. O paketlerle ayrıca: gerçek ROS 2 Jazzy ile 11 test,
+Çekirdek 476 test geçiyor (Python 3.11 ve 3.13'te; 0.6.0 3.11'de iki ortak vakada saniyede 1 mm'den az sapıyordu), 5'i gerçek ROS 2 veya Unitree paketi kurulu olmadığı için atlanıyor. O paketlerle ayrıca: gerçek ROS 2 Jazzy ile 11 test,
 gerçek Unitree SDK 1.0.2 ve sahte robotla 31 test geçti.
 
 ## Denenmeyenler

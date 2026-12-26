@@ -12,7 +12,7 @@ for (const [n, z] of V.diziler.entries()) {
     if (a[0] === "onay") { if (m.sorumluyuOnayla(a[1]) !== a[2]) { fark++; console.log("FARK onay dizi", n); } onay++; continue; }
     const [t, d, k, b] = a;
     const c = m.kararVer(t, d, k); adim++; say[b.karar] = (say[b.karar] || 0) + 1; if (b.alarm) alarm++;
-    if (/Yerine bak/.test(b.neden)) { const s = b.neden.split(/[:.]/)[0]; kilit[s] = (kilit[s] || 0) + 1; }
+    if (/Yerine bak|kinci konum/.test(b.neden)) { const s = b.neden.split(/[:.]/)[0]; kilit[s] = (kilit[s] || 0) + 1; }
     const ek = Object.keys({ ...b.eklemler, ...c.eklemler }).every(a => yakin(b.eklemler[a], c.eklemler[a]));
     if (c.karar !== b.karar || !yakin(c.vx, b.vx) || !yakin(c.vy, b.vy) || !yakin(c.wz, b.wz) || c.kural.join() !== b.kural.join() || !ek || c.alarm !== b.alarm || c.tam_dur !== b.tam_dur) { if (fark++ < 5) console.log("FARK dizi", n, JSON.stringify({ d, k, cekirdek: b, uygulama: c })); }
     else if (c.neden !== b.neden && !/geçersiz/.test(b.neden)) { if (neden++ < 5) console.log("yazı farkı:", b.neden, "|", c.neden); }

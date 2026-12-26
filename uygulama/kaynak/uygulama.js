@@ -384,7 +384,7 @@ function sanalSaat() {
   for (let i = 0; i < 1440; i += 1) { const n = (840 + i) % 1440; if (l.every(q => { const a = dk(q.baslangic), b = dk(q.bitis); return !(a < b ? n >= a && n < b : n >= a || n < b); })) return yaz(n); }
   return "14:00";
 }
-const oturum = { no: Array.from(globalThis.crypto && crypto.getRandomValues ? crypto.getRandomValues(new Uint8Array(4)) : [1, 2, 3, 4].map(() => Math.random() * 256 | 0), b => b.toString(16).padStart(2, "0")).join(""), robot: "sanal robot", model: "benzetim", yazilim: "uygulama 0.5" };
+const oturum = { no: Array.from(globalThis.crypto && crypto.getRandomValues ? crypto.getRandomValues(new Uint8Array(4)) : [1, 2, 3, 4].map(() => Math.random() * 256 | 0), b => b.toString(16).padStart(2, "0")).join(""), robot: "sanal robot", model: "benzetim", yazilim: "uygulama 0.6" };
 /* Yerel saat, dilimiyle: 2026-12-26T01:10:00.000+03:00 */
 function duvar() { const d = new Date(), f = -d.getTimezoneOffset(), i = x => String(Math.trunc(Math.abs(x))).padStart(2, "0"); return new Date(d.getTime() + f * 6e4).toISOString().slice(0, 23) + (f < 0 ? "-" : "+") + i(f / 60) + ":" + i(f % 60); }
 /* Robotun kendisi hakkında bildirdiği. Konum donmuşsa yer aynı kalır, hız sıfır görünür. */
@@ -397,7 +397,7 @@ function ekAlan(olay) {
   if (olay) e.olay = olay;
   if (!olay || e.oturum) kaydaYaz.ozet = ozet;
   e.olculen = { hiz: Math.hypot(o.vx, o.vy), yon: o.yon };
-  e.sensor = { konum_yas: 0, insan: "var", insan_yas: donuk ? t - donuk.t : 0, insan_sayisi: g.length, en_yakin: u.length ? Math.max(0, Math.min(...u) - YC - YI) : null };
+  e.sensor = { konum_yas: 0, konum_kaynagi: 1, insan: "var", insan_yas: donuk ? t - donuk.t : 0, insan_sayisi: g.length, en_yakin: u.length ? Math.max(0, Math.min(...u) - YC - YI) : null };
   return e;
 }
 function kaydaYaz(istenen, s, olay) {
@@ -531,7 +531,7 @@ function rapor() {
   const kr = dosya.kurallar.filter(q => q.etkin).map(q => "- " + (q.tur === "yasak_alan" ? `${q.ad}: robot giremez` : q.tur === "izinli_alan" ? `${q.ad}: robot yalnız izinli alanlarda gezer` : q.tur === "hiz_siniri" ? `En yüksek hız ${kisa(q.azami_hiz)} m/sn` : q.tur === "insan_mesafesi" ? `İnsana ${kisa(q.yavasla)} m kala yavaşlar, ${kisa(q.dur)} m kala durur` : q.tur === "saat" ? `${q.baslangic} ile ${q.bitis} arasında hareket etmez` : q.tur === "sorumlu_baglantisi" ? `Sorumlunun telefonu ${kisa(q.en_cok_sessizlik)} saniye susarsa durur (gerçek telefon tarafı henüz yok)` : `${q.ad}: ${q.en_az}° ile ${q.en_cok}°`));
   const satir = Object.entries(n).sort((a, b) => b[1] - a[1]).map(([a, b]) => `- ${a}: ${b} kez`);
   return [`Robot Sınırı raporu, ${new Date().toLocaleString("tr-TR", { dateStyle: "long", timeStyle: "short" })}`, `Mekân: ${dosya.mekan.ad}, ${tr(dosya.mekan.genislik)} x ${tr(dosya.mekan.derinlik)} m`, "", "Şu an açık kurallar:", ...(kr.length ? kr : ["- Yok"]), "", `Sanal robot ${dkSn(calisma)} komut altında kaldı, ${s.dur} kez durduruldu, ${s.yavaslat} kez yavaşlatıldı, ${s.gecir} kez izin verildi.`,
-    ...(satir.length ? ["Nedenler:", ...satir] : []), ...(enYakin !== null ? ["", `Çalışırken bir insanla arasındaki en kısa mesafe: ${tr(Math.max(0, enYakin))} m. İnsan yürüyerek kendisi yaklaştıysa bu, durma mesafesinden kısa olabilir.`] : []), "", R.zincirBak(olaylar) < 0 ? "Kayıt denetimi: satırlar birbirini tutuyor. Sondan silinen satırlar ve baştan yeniden yazılmış bir kayıt bu denetimde görünmez." : "DİKKAT: Kayıt değiştirilmiş ya da aradan satır silinmiş.", ...robotRaporu(), "Bu rapor bir prototipteki sanal robottan çıktı. Gerçek robot ölçümü ya da güvenlik belgesi değildir."].join("\n");
+    ...(satir.length ? ["Nedenler:", ...satir] : []), ...(enYakin !== null ? ["", `Çalışırken bir insanla arasındaki en kısa mesafe: ${tr(Math.max(0, enYakin))} m. İnsan yürüyerek kendisi yaklaştıysa bu, durma mesafesinden kısa olabilir.`] : []), "", R.zincirBak(olaylar) < 0 ? "Kayıt denetimi: satırlar birbirini tutuyor. Sondan silinen satırlar ve baştan yeniden yazılmış bir kayıt bu denetimde görünmez." : "DİKKAT: Kayıt değiştirilmiş ya da aradan satır silinmiş.", ...robotRaporu(), "Robotun yeri tek kaynaktan ölçülürse geç gelen, kayan, baştan yanlış ya da eksik gösterilen yer ve yanlış yön yakalanmayabilir.", "Bu rapor bir prototipteki sanal robottan çıktı. Gerçek robot ölçümü ya da güvenlik belgesi değildir."].join("\n");
 }
 $("raporla").onclick = () => { const a = $("raporkutu").hidden; $("raporkutu").hidden = !a; $("raporla").textContent = a ? "Raporu gizle" : "Raporu göster"; if (a) $("rapor").value = rapor(); };
 const pano = (m, ne) => (navigator.clipboard ? navigator.clipboard.writeText(m) : Promise.reject()).then(() => bildir(ne + " kopyalandı."), () => bildir("Kopyalanamadı. Metni seçip elle kopyala."));

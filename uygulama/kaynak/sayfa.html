@@ -91,6 +91,11 @@
         <span class="say"><button id="kisi-" aria-label="Bir insan çıkar">−</button><output id="kisis"></output><button id="kisi+" aria-label="Bir insan ekle">+</button></span></div>
       <div class="satir"><label><input type="checkbox" id="hayalet"> Sınır olmasaydı ne yapardı, göster</label><button id="basa">Başa al</button></div>
       <p class="not">Robot yol bulmaz, engelin çevresinden dolaşmaz. Kuralların gelen komutu yalnız yavaşlatır ya da durdurur.</p>
+      <details class="kor"><summary>Sınırlayıcı neyi yakalayamaz?</summary>
+        <p>Robot yerini tek bir kaynaktan öğreniyorsa sınırlayıcı da ona güvenir. Yer bilgisinin tamamı donarsa fark edip durdurur. Şu hataları ise yakalayamayabilir ve robot sınırı geçebilir:</p>
+        <ul><li>Yer bilgisi yarım saniye ya da daha geç geliyorsa</li><li>Yer yavaş yavaş başka yöne kayıyorsa</li><li>Yer baştan yanlışsa</li><li>Robot olduğundan az ilerlemiş görünüyorsa</li><li>Robotun baktığı yön yanlışsa ya da donmuşsa</li><li>Yer yalnız bir yönde donarsa (çoğu kez yakalanır)</li></ul>
+        <p>Bunların çoğu, yeri ayrıca ölçen ikinci bir kaynakla yakalanır. O da her hatayı kapatmaz: yerin 30 santimden az kayması ya da iki kaynağın aynı hatayı yapması gözden kaçabilir. Buradaki sanal robotta tek kaynak var. Hepsi benzetimde ölçüldü, gerçek robotta denenmedi.</p>
+      </details>
     </section>
 
     <section role="tabpanel" id="p-robot" aria-labelledby="t-robot">
